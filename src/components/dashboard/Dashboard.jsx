@@ -165,13 +165,17 @@ const toDisplayRow = (row, lookups) => {
     slotRaw && typeof slotRaw === "object"
       ? slotRaw
       : lookups.slots[refOf(slotRaw)];
-  const technicianRaw = row.technician || row.technicianId;
+  const technicianRaw =
+    row.technician ||
+    row.technicianId ||
+    row.fulfillmentGroups?.find((group) => group.technicianId)?.technicianId;
   const technician =
     technicianRaw && typeof technicianRaw === "object"
       ? technicianRaw.fullName || technicianRaw.name
-      : typeof technicianRaw === "string" && !isObjectId(technicianRaw)
-        ? technicianRaw
-        : "";
+      : lookups.technicians?.[refOf(technicianRaw)]?.name ||
+        (typeof technicianRaw === "string" && !isObjectId(technicianRaw)
+          ? technicianRaw
+          : "");
 
   return {
     raw: row,
@@ -556,7 +560,7 @@ export const Dashboard = () => {
       variants: toMap(variants),
       slots: toMap(slots),
       catalog: products?.data || [],
-      technicians,
+      technicians: toMap(technicians),
     };
   }, [canViewCustomers, canViewProductVariants, canViewProducts, canViewSchedule, canViewTechnicians]);
 
@@ -759,7 +763,7 @@ export const Dashboard = () => {
                     <TableCell>Schedule</TableCell>
                     <TableCell>Technician</TableCell>
                     <TableCell>Status</TableCell>
-                    <TableCell align="right" />
+                    <TableCell align="right">ACTIONS</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>

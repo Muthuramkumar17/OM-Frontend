@@ -66,17 +66,21 @@ const Users = () => {
   const [editor, setEditor] = useState(null);
   const [removeRow, setRemoveRow] = useState(null);
   const debounced = useDebounce(search);
-  const { data, meta, isLoading, error, reload } = useApi(
+  const { data, meta, isLoading, error, reload, setData } = useApi(
     () => listUsers({ search: debounced, page, limit, status: showInactive ? "all" : "active" }),
     [debounced, page, limit, showInactive]
   );
 
   const handleSave = async (body) => {
-    if (editor?._id) await updateUser(editor._id, body);
-    else await createUser(body);
+    const result = editor?._id ? await updateUser(editor._id, body) : await createUser(body);
     notify({ severity: "success", message: COMMON.SUCCESS });
     setEditor(null);
-    reload();
+    if (editor?._id) {
+      const updated = result?.data || result;
+      setData((current) => (current || []).map((row) => row._id === updated?._id ? updated : row));
+    } else {
+      reload();
+    }
   };
 
   const rows = data || [];
@@ -248,10 +252,13 @@ const Users = () => {
         body={CONFIRM.DELETE_BODY}
         onClose={() => setRemoveRow(null)}
         onConfirm={async () => {
-          await removeUser(removeRow._id);
+          const result = await removeUser(removeRow._id);
           notify({ severity: "success", message: COMMON.DELETED });
+          const updated = result?.data || result;
+          setData((current) => showInactive
+            ? (current || []).map((row) => row._id === updated?._id ? updated : row)
+            : (current || []).filter((row) => row._id !== updated?._id));
           setRemoveRow(null);
-          reload();
         }}
       />
     </PageStack>

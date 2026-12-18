@@ -23,11 +23,8 @@ import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 
 import {
-  getCatalogOptions,
   getOrder,
   getOrderInvoice,
-  listAddresses,
-  listCustomers,
   listOrders,
 } from "../services/api.js";
 import { useNotifier } from "../context/NotifierContext.jsx";
@@ -141,18 +138,11 @@ export const Invoices = () => {
 
   const handleOpenPreview = async (order) => {
     try {
-      const [orderRes, catalogRes, customerRes, addressRes, invoiceRes] = await Promise.all([
+      const [orderRes, invoiceRes] = await Promise.all([
         getOrder(order._id),
-        getCatalogOptions(),
-        listCustomers(),
-        listAddresses(),
         getOrderInvoice(order._id).catch((err) => ({ __error: err })),
       ]);
       const detailedOrder = orderRes?.data || orderRes;
-      const customers = customerRes?.data || customerRes?.items || [];
-      const addresses = addressRes?.data || addressRes?.items || [];
-      const customerId = refId(detailedOrder.customerId || detailedOrder.customer);
-      const addressId = refId(detailedOrder.addressId || detailedOrder.address);
       let invoice = null;
       if (invoiceRes?.__error) {
         notify(invoiceRes.__error?.message || "Saved invoice unavailable; showing order details.", "warning");
@@ -164,14 +154,12 @@ export const Invoices = () => {
         order: detailedOrder,
         invoice,
         customer:
-          (detailedOrder.customer && typeof detailedOrder.customer === "object" ? detailedOrder.customer : null) ||
-          customers.find((row) => refId(row) === customerId) ||
-          null,
+          (detailedOrder.customerId && typeof detailedOrder.customerId === "object" ? detailedOrder.customerId : null) ||
+          (detailedOrder.customer && typeof detailedOrder.customer === "object" ? detailedOrder.customer : null) || null,
         address:
-          (detailedOrder.address && typeof detailedOrder.address === "object" ? detailedOrder.address : null) ||
-          addresses.find((row) => refId(row) === addressId) ||
-          null,
-        catalog: catalogRes?.data || null,
+          (detailedOrder.addressId && typeof detailedOrder.addressId === "object" ? detailedOrder.addressId : null) ||
+          (detailedOrder.address && typeof detailedOrder.address === "object" ? detailedOrder.address : null) || null,
+        catalog: null,
       });
       setPreviewOpen(true);
     } catch (error) {
@@ -200,8 +188,12 @@ export const Invoices = () => {
     { key: "date", label: "Date", width: 140, render: (row) => row.createdAt ? new Date(row.createdAt).toLocaleDateString() : "-" },
     { key: "amount", label: "Amount", render: (row) => formatCurrency(row.totalAmount) },
     { key: "status", label: "Payment Status", render: (row) => {
-      const status = row.paymentStatus || "UNPAID";
-      return <Chip label={status} size="small" color={status === "PAID" ? "success" : "warning"} variant="outlined" />;
+      const isCancelled = Boolean(
+        row.workflow?.isCancelled ||
+        ["CANCELLED", "CANCELED"].includes(String(row.status || "").toUpperCase()),
+      );
+      const status = isCancelled ? "CANCELLED" : row.paymentStatus || "UNPAID";
+      return <Chip label={status} size="small" color={!isCancelled && status === "PAID" ? "success" : "warning"} variant="outlined" />;
     } },
   ];
 

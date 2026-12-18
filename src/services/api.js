@@ -106,15 +106,18 @@ export const getDashboard = async () => {
   };
 };
 
-export const listAuditLogs = (params) => get("/audit-logs", { params });
+export const listAuditLogs = (params) =>
+  cachedGet(`audit-logs:${JSON.stringify(params || {})}`, () => get("/audit-logs", { params }));
 export const createAuditLog = (payload) => post("/audit-logs", payload);
-export const listCustomers = (params) => get("/customers", { params });
+export const listCustomers = (params) =>
+  cachedGet(`customers:${JSON.stringify(params || {})}`, () => get("/customers", { params }));
 export const createCustomer = (payload) => post("/customers", payload);
 export const updateCustomer = (id, payload) => put(`/customers/${id}`, payload);
 export const removeCustomer = (id) => del(`/customers/${id}`);
 
 export const listAddresses = async (customerId) => {
-  const response = await get("/addresses", { params: customerId ? { customer: customerId } : undefined });
+  const params = customerId ? { customer: customerId } : undefined;
+  const response = await cachedGet(`addresses:${JSON.stringify(params || {})}`, () => get("/addresses", { params }));
   const rows = response.data || [];
   const addresses = customerId
     ? rows.filter((row) =>
@@ -141,11 +144,13 @@ export const createUser = (payload) => post("/users", payload);
 export const updateUser = (id, payload) => put(`/users/${id}`, payload);
 export const removeUser = (id) => del(`/users/${id}`);
 
-export const listTechnicians = (params) => get("/technicians", { params });
+export const listTechnicians = (params) =>
+  cachedGet(`technicians:${JSON.stringify(params || {})}`, () => get("/technicians", { params }));
 export const createTechnician = (payload) => post("/technicians", payload);
 export const updateTechnician = (id, payload) => put(`/technicians/${id}`, payload);
 export const removeTechnician = (id) => del(`/technicians/${id}`);
-export const listSkills = (params) => get("/skills", { params });
+export const listSkills = (params) =>
+  cachedGet(`skills:${JSON.stringify(params || {})}`, () => get("/skills", { params }));
 export const getMyTechnician = async () => {
   const response = await get("/technicians");
   return { ...response, data: response.data?.[0] || null };
@@ -277,7 +282,8 @@ export const generateOrderInvoice = async (id, order = null) => {
     customerId,
     invoiceItems,
     subtotal,
-    discount: 0,
+    discount: Number(orderData.discountAmount || 0),
+    roundOff: Number(orderData.roundOffAmount || 0),
     taxableAmount: subtotal,
     taxAmount,
     totalAmount,
@@ -330,7 +336,7 @@ const toProductFormData = (payload) => {
   return formData;
 };
 export const listMaster = async (resource, params) => {
-  const response = await get(`/${resource}`, { params });
+  const response = await cachedGet(`master:${resource}:${JSON.stringify(params || {})}`, () => get(`/${resource}`, { params }));
   let rows = response.data || [];
   if (params?.includeInactive === true) {
     rows = rows.filter((row) => row.isActive === false);

@@ -159,7 +159,7 @@ export const Technicians = () => {
   const [scheduleFor, setScheduleFor] = useState(null);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const debounced = useDebounce(search);
-  const { data, meta, isLoading, error, reload } = useApi(
+  const { data, meta, isLoading, error, reload, setData } = useApi(
     () => listTechnicians({ page, limit, search: debounced, status: showInactive ? "all" : "active" }),
     [page, limit, debounced, showInactive]
   );
@@ -177,7 +177,12 @@ export const Technicians = () => {
         : COMMON.SUCCESS,
     });
     setEditor(null);
-    reload();
+    if (editor?._id) {
+      const updated = response?.data?.technician || response?.technician;
+      if (updated?._id) setData((current) => (current || []).map((row) => row._id === updated._id ? updated : row));
+    } else {
+      reload();
+    }
   };
 
   const handleScheduleSave = async (body) => {
@@ -257,10 +262,13 @@ export const Technicians = () => {
         body={CONFIRM.DELETE_BODY}
         onClose={() => setRemoveRow(null)}
         onConfirm={async () => {
-          await removeTechnician(removeRow._id);
+          const result = await removeTechnician(removeRow._id);
           notify({ severity: "success", message: COMMON.DELETED });
+          const updated = result?.data || result;
+          setData((current) => showInactive
+            ? (current || []).map((row) => row._id === updated?._id ? updated : row)
+            : (current || []).filter((row) => row._id !== updated?._id));
           setRemoveRow(null);
-          reload();
         }}
       />
       <ScheduleDialog

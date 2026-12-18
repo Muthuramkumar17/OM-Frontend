@@ -59,8 +59,6 @@ import { useDebounce } from "../../hooks/useDebounce.js";
 import { usePermission } from "../../hooks/usePermission.js";
 import {
   cancelOrder,
-  listCustomers,
-  listMaster,
   listOrders,
   listOrderStatuses,
 } from "../../services/api.js";
@@ -155,12 +153,6 @@ export const Orders = ({ onNavigateNew }) => {
   const canUpdatePayments = canUpdate(PERMISSION_MODULE.PAYMENTS);
   const canReadRefunds = canReadPermission(PERMISSION_MODULE.REFUNDS);
   const canUpdateRefunds = canUpdate(PERMISSION_MODULE.REFUNDS);
-  const canReadCustomers = canReadPermission(PERMISSION_MODULE.CUSTOMERS);
-  const canReadProducts = canReadPermission(PERMISSION_MODULE.PRODUCTS);
-  const canReadProductVariants = canReadPermission(PERMISSION_MODULE.PRODUCT_VARIANTS);
-  const canReadProductAttributes = canReadPermission(PERMISSION_MODULE.PRODUCT_ATTRIBUTES);
-  const canReadScheduling = canReadPermission(PERMISSION_MODULE.SCHEDULING);
-  const canReadAddresses = canReadPermission(PERMISSION_MODULE.CUSTOMER_ADDRESSES);
   const { notify } = useNotifier();
 
   const [page, setPage] = useState(1);
@@ -214,40 +206,23 @@ export const Orders = ({ onNavigateNew }) => {
     [customerFilterId]
   );
 
-  // Fetch reference maps so unpopulated IDs resolve cleanly to customer names, product names, variants, and time slots
+  // The list read model already returns the customer, product, variant, and slot
+  // projections required by this screen. Build local fallback maps from that
+  // response instead of issuing seven additional collection-wide requests.
   useEffect(() => {
-    let active = true;
-    Promise.all([
-      canReadCustomers ? listCustomers({ limit: 500 }).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-      canReadProducts ? listMaster("products", { limit: 300 }).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-      canReadProductVariants ? listMaster("product-variants", { limit: 500 }).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-      canReadProductAttributes ? listMaster("product-attributes", { limit: 500 }).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-      canReadProductAttributes ? listMaster("product-attribute-values", { limit: 1000 }).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-      canReadScheduling ? listMaster("time-slots", { limit: 200 }).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-      canReadAddresses ? listMaster("addresses", { limit: 500 }).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-    ]).then(([custRes, prodRes, varRes, attrRes, attrValueRes, slotRes, addrRes]) => {
-      if (!active) return;
-      const toMap = (arr = []) => {
-        const map = {};
-        (arr || []).forEach((item) => {
-          if (item?._id) map[String(item._id)] = item;
-        });
-        return map;
-      };
-      setLookups({
-        customers: toMap(custRes?.data || custRes?.items),
-        products: toMap(prodRes?.data || prodRes?.items),
-        variants: toMap(varRes?.data || varRes?.items),
-        attributes: toMap(attrRes?.data || attrRes?.items),
-        attributeValues: toMap(attrValueRes?.data || attrValueRes?.items),
-        timeSlots: toMap(slotRes?.data || slotRes?.items),
-        addresses: toMap(addrRes?.data || addrRes?.items),
-      });
-    });
-    return () => {
-      active = false;
-    };
-  }, [canReadAddresses, canReadCustomers, canReadProductAttributes, canReadProductVariants, canReadProducts, canReadScheduling]);
+    const toMap = (arr = []) => Object.fromEntries(
+      arr.filter((item) => item?._id).map((item) => [String(item._id), item]),
+    );
+    const rows = Array.isArray(data) ? data : [];
+    const customers = rows.map((row) => row.customerId).filter((item) => item && typeof item === "object");
+    const products = rows.flatMap((row) => (row.items || []).map((item) => item.productId)).filter((item) => item && typeof item === "object");
+    const variants = rows.flatMap((row) => (row.items || []).map((item) => item.variantId)).filter((item) => item && typeof item === "object");
+    const timeSlots = rows.flatMap((row) => [row.preferredTimeSlotId, row.siteVisitTimeSlotId, row.installationTimeSlotId]).filter((item) => item && typeof item === "object");
+    const addresses = rows.map((row) => row.addressId).filter((item) => item && typeof item === "object");
+    const attributes = variants.flatMap((variant) => variant.variantCombination || []).map((entry) => entry.attributeId).filter((item) => item && typeof item === "object");
+    const attributeValues = variants.flatMap((variant) => variant.variantCombination || []).map((entry) => entry.valueId).filter((item) => item && typeof item === "object");
+    setLookups({ customers: toMap(customers), products: toMap(products), variants: toMap(variants), attributes: toMap(attributes), attributeValues: toMap(attributeValues), timeSlots: toMap(timeSlots), addresses: toMap(addresses) });
+  }, [data]);
 
   // Normalize rows with resolved customer, multi-product items, and scheduled date/time
   const normalizedOrders = useMemo(() => {

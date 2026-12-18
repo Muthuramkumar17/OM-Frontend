@@ -43,7 +43,10 @@ const STATUS_ICONS = {
 export const getStatusThemeMeta = (theme, status, statusDefinitions = []) => {
   const key = String(status || "").toUpperCase();
   const definition = statusDefinitions.find((item) => item.code === key);
-  const isRefundPending = key === "PAYMENT_PENDING" || key === "REFUND_PENDING" || String(definition?.label || "").toUpperCase() === "REFUND PENDING";
+  // PAYMENT_PENDING is a normal order-workflow state emitted by the backend
+  // after completion when an outstanding balance remains. Only cancelled
+  // orders with an actual refund use the refund wording.
+  const isRefundPending = key === "REFUND_PENDING" || String(definition?.label || "").toUpperCase() === "REFUND PENDING";
   const isRefundCompleted = key === "REFUND_COMPLETED" || String(definition?.label || "").toUpperCase() === "REFUND COMPLETED";
   const tones = theme?.palette?.statusTones || {};
   const tone = isRefundPending

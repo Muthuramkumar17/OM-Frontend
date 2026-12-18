@@ -16,6 +16,7 @@ import Chip from "@mui/material/Chip";
 import TextField from "@mui/material/TextField";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
+import Checkbox from "@mui/material/Checkbox";
 import Divider from "@mui/material/Divider";
 import Tooltip from "@mui/material/Tooltip";
 import { useTheme } from "@mui/material/styles";
@@ -59,6 +60,9 @@ const getItemProductId = (item) => {
   const productId = typeof product === "object" ? product?._id ?? product?.id : product;
   return productId == null ? "" : String(productId);
 };
+const isMosquitoNetProduct = (product) =>
+  Boolean(product?.requiresSiteVisit) ||
+  String(product?.productName || product?.name || "").toLowerCase().includes("mosquito net");
 
 const STATUS_TONES = {
   neutral: { bg: "#f8fafc", color: "#475569", border: "#cbd5e1" },
@@ -193,7 +197,7 @@ export const OrderCalendar = () => {
   // Filters
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [techFilter, setTechFilter] = useState("ALL");
-  const [productFilter, setProductFilter] = useState("ALL");
+  const [productFilter, setProductFilter] = useState([]);
   const [productMenuAnchor, setProductMenuAnchor] = useState(null);
   const [search, setSearch] = useState("");
   const [selectedVisit, setSelectedVisit] = useState(null);
@@ -203,7 +207,9 @@ export const OrderCalendar = () => {
   const [installationReportGenerating, setInstallationReportGenerating] = useState(false);
   const [installationReportDate, setInstallationReportDate] = useState(todayIstDate());
   const [installationReportTechnician, setInstallationReportTechnician] = useState("ALL");
-  const selectedProduct = productOptions.find((product) => String(product._id) === productFilter);
+  const selectedProducts = productOptions.filter((product) => productFilter.includes(String(product._id)));
+  const hasMosquitoNetSelected = selectedProducts.some(isMosquitoNetProduct);
+  const hasRegularProductSelected = selectedProducts.some((product) => !isMosquitoNetProduct(product));
 
   // Keep the task-list date aligned with the calendar's selected date.
   useEffect(() => {
@@ -243,8 +249,10 @@ export const OrderCalendar = () => {
     return visits.filter((v) => {
       if (statusFilter !== "ALL" && v.workflow?.currentStatus !== statusFilter) return false;
       if (
-        productFilter !== "ALL" &&
-        !(v.order?.items || []).some((item) => getItemProductId(item) === productFilter)
+        productFilter.length > 0 &&
+        !productFilter.every((productId) =>
+          (v.order?.items || []).some((item) => getItemProductId(item) === productId),
+        )
       ) {
         return false;
       }
@@ -733,19 +741,23 @@ export const OrderCalendar = () => {
               textTransform: "none",
               fontWeight: 650,
               bgcolor: "background.paper",
-              color: productFilter !== "ALL" ? "primary.main" : "text.primary",
-              borderColor: productFilter !== "ALL" ? "primary.main" : theme.palette.divider,
+              color: productFilter.length ? "primary.main" : "text.primary",
+              borderColor: productFilter.length ? "primary.main" : theme.palette.divider,
               whiteSpace: "nowrap",
             }}
           >
-            {productFilter === "ALL" ? "Product Filter" : selectedProduct?.productName || selectedProduct?.name || "Product Filter"}
+            {!productFilter.length
+              ? "Product Filter"
+              : selectedProducts.length === 1
+                ? selectedProducts[0]?.productName || selectedProducts[0]?.name || "Product Filter"
+                : `${selectedProducts.length} Products`}
           </Button>
         ) : null}
-        {(search || statusFilter !== "ALL" || techFilter !== "ALL" || productFilter !== "ALL") ? (
+        {(search || statusFilter !== "ALL" || techFilter !== "ALL" || productFilter.length > 0) ? (
           <Button
             size="small"
             startIcon={<FilterAltOff fontSize="small" />}
-            onClick={() => { setSearch(""); setStatusFilter("ALL"); setTechFilter("ALL"); setProductFilter("ALL"); }}
+            onClick={() => { setSearch(""); setStatusFilter("ALL"); setTechFilter("ALL"); setProductFilter([]); }}
             sx={{ textTransform: "none", fontWeight: 700, color: "primary.main", whiteSpace: "nowrap" }}
           >
             Clear filters
@@ -1197,23 +1209,28 @@ export const OrderCalendar = () => {
             onClose={() => setProductMenuAnchor(null)}
           >
             <MenuItem
-              selected={productFilter === "ALL"}
+               selected={!productFilter.length}
               onClick={() => {
-                setProductFilter("ALL");
+                 setProductFilter([]);
                 setProductMenuAnchor(null);
               }}
             >
+               <Checkbox size="small" checked={!productFilter.length} sx={{ p: 0.25, mr: 0.75 }} />
               All Products
             </MenuItem>
             {productOptions.map((product) => (
               <MenuItem
                 key={product._id}
-                selected={String(product._id) === productFilter}
+                 selected={productFilter.includes(String(product._id))}
+                 disabled={isMosquitoNetProduct(product) ? hasRegularProductSelected : hasMosquitoNetSelected}
                 onClick={() => {
-                  setProductFilter(String(product._id));
-                  setProductMenuAnchor(null);
+                   const productId = String(product._id);
+                   setProductFilter((current) => current.includes(productId)
+                     ? current.filter((id) => id !== productId)
+                     : [...current, productId]);
                 }}
               >
+                 <Checkbox size="small" checked={productFilter.includes(String(product._id))} sx={{ p: 0.25, mr: 0.75 }} />
                 {product.productName || product.name || "Product"}
               </MenuItem>
             ))}

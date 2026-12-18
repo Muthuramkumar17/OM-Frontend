@@ -111,7 +111,18 @@ function PaymentDrawer({
   handleRecordPayment, refundStatus, showRefundStatus, savingRefundStatus,
   handleRefundStatusChange, displayPaymentStatus, isCancelledOrder,
 }) {
-  const maximumDiscount = Math.max(0, Math.round((Number(balanceDue) + Number.EPSILON) * 100) / 100);
+  const siteVisitQuote = Number(order?.siteVisitReport?.quotedAmount || 0);
+  const siteVisitItem = order?.items?.[0] || {};
+  const siteVisitCgst = Number(siteVisitItem.cgstAmount ?? siteVisitQuote * Number(siteVisitItem.cgstRate || 0) / 100);
+  const siteVisitSgst = Number(siteVisitItem.sgstAmount ?? siteVisitQuote * Number(siteVisitItem.sgstRate || 0) / 100);
+  const siteVisitTax = Number(order?.taxAmount || siteVisitCgst + siteVisitSgst);
+  const displayFinalAmount = hasSiteVisitFlow
+    ? Math.max(0, siteVisitQuote + siteVisitTax - Number(discountValue || 0))
+    : adjustedTotal;
+  const displayBalanceDue = hasSiteVisitFlow
+    ? Math.max(0, displayFinalAmount - Number(paidAmount || 0))
+    : balanceDue;
+  const maximumDiscount = Math.max(0, Math.round((Number(hasSiteVisitFlow ? siteVisitQuote + siteVisitTax - Number(paidAmount || 0) : displayBalanceDue) + Number.EPSILON) * 100) / 100);
   const moneyRow = (label, value, color = "text.primary") => (
     <Stack direction="row" justifyContent="space-between" alignItems="center">
       <Typography variant="body2" color="text.secondary">{label}</Typography>
@@ -137,20 +148,20 @@ function PaymentDrawer({
           <>
             <Box sx={{ p: 1.75, mb: 2, borderRadius: "12px", bgcolor: theme.palette.surface?.subtle || "background.default", border: `1px solid ${theme.palette.divider}` }}>
               <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1.25 }}>Final Amount</Typography>
-              <Stack spacing={1}>{moneyRow("Quotation Amount", hasSiteVisitFlow ? order?.siteVisitReport?.quotedAmount : order?.totalAmount)}{moneyRow("Discount", discountValue, "success.main")}{moneyRow("Final Amount", adjustedTotal, "primary.main")}{moneyRow("Amount Paid", paidAmount, "success.main")}{balanceDue > 0 ? moneyRow("Balance Due", balanceDue, "warning.main") : null}</Stack>
+              <Stack spacing={1}>{moneyRow("Quotation Amount", hasSiteVisitFlow ? siteVisitQuote : order?.totalAmount)}{hasSiteVisitFlow ? <>{moneyRow("CGST", siteVisitCgst, "success.main")}{moneyRow("SGST", siteVisitSgst, "success.main")}</> : null}{moneyRow("Discount", discountValue, "success.main")}{moneyRow("Final Amount", displayFinalAmount, "primary.main")}{moneyRow("Amount Paid", paidAmount, "success.main")}{displayBalanceDue > 0 ? moneyRow("Balance Due", displayBalanceDue, "warning.main") : null}</Stack>
             </Box>
             {canAdjustPayment ? <Box sx={{ mb: 2 }}><Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>Discount Management</Typography><Stack direction="row" spacing={1}><TextField fullWidth label="Discount (₹)" type="number" size="small" value={discountAmount} onChange={(event) => { const value = event.target.value; const enteredAmount = Number(value); setDiscountAmount(value !== "" && Number.isFinite(enteredAmount) && enteredAmount > maximumDiscount ? String(maximumDiscount) : value); }} inputProps={{ min: 0, max: maximumDiscount, step: "0.01" }} /><Button variant="outlined" onClick={handleSaveAdjustments} disabled={savingAdjustments || discountValue < 0 || discountValue > maximumDiscount}>{savingAdjustments ? "Saving..." : "Apply"}</Button></Stack></Box> : null}
             <Chip icon={<PaymentsOutlined />} label={`Payment Status: ${displayPaymentStatus}`} color={isFullyPaid ? "success" : "warning"} variant="outlined" sx={{ mb: 2, fontWeight: 700 }} />
-            {canCollectPayment && balanceDue > 0 ? <Box sx={{ p: 1.75, mb: 2, border: `1px solid ${theme.palette.divider}`, borderRadius: "12px" }}><Typography variant="subtitle2" fontWeight={800}>Collect Payment</Typography><Stack spacing={1} sx={{ mt: 1 }}><TextField label="Amount received (₹)" type="number" size="small" value={installmentAmount} onChange={(event) => {
+             {canCollectPayment && displayBalanceDue > 0 ? <Box sx={{ p: 1.75, mb: 2, border: `1px solid ${theme.palette.divider}`, borderRadius: "12px" }}><Typography variant="subtitle2" fontWeight={800}>Collect Payment</Typography><Stack spacing={1} sx={{ mt: 1 }}><TextField label="Amount received (₹)" type="number" size="small" value={installmentAmount} onChange={(event) => {
               const value = event.target.value;
-              const maximumAmount = Math.round((Number(balanceDue) + Number.EPSILON) * 100) / 100;
+              const maximumAmount = Math.round((Number(displayBalanceDue) + Number.EPSILON) * 100) / 100;
               const enteredAmount = Number(value);
               setInstallmentAmount(
                 value !== "" && Number.isFinite(enteredAmount) && enteredAmount > maximumAmount
                   ? String(maximumAmount)
                   : value,
               );
-            }} inputProps={{ min: 0.01, max: balanceDue, step: "0.01" }} helperText={`Maximum payable: ${formatCurrency(balanceDue)}`} /><TextField select label="Payment method" size="small" value={installmentMethod} onChange={(event) => setInstallmentMethod(event.target.value)}>{paymentMethods.map((method) => <MenuItem key={method._id} value={method.methodName}>{method.methodName}</MenuItem>)}</TextField>{!String(installmentMethod).toLowerCase().includes("cash") ? <TextField label="Transaction / reference no." size="small" value={installmentReference} onChange={(event) => setInstallmentReference(event.target.value)} /> : null}<Button variant="contained" onClick={handleRecordPayment} disabled={recordingPayment || !installmentMethod || Number(installmentAmount) <= 0}>{recordingPayment ? "Saving..." : "Record payment"}</Button></Stack></Box> : null}
+             }} inputProps={{ min: 0.01, max: displayBalanceDue, step: "0.01" }} helperText={`Maximum payable: ${formatCurrency(displayBalanceDue)}`} /><TextField select label="Payment method" size="small" value={installmentMethod} onChange={(event) => setInstallmentMethod(event.target.value)}>{paymentMethods.map((method) => <MenuItem key={method._id} value={method.methodName}>{method.methodName}</MenuItem>)}</TextField>{!String(installmentMethod).toLowerCase().includes("cash") ? <TextField label="Transaction / reference no." size="small" value={installmentReference} onChange={(event) => setInstallmentReference(event.target.value)} /> : null}<Button variant="contained" onClick={handleRecordPayment} disabled={recordingPayment || !installmentMethod || Number(installmentAmount) <= 0}>{recordingPayment ? "Saving..." : "Record payment"}</Button></Stack></Box> : null}
             <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>Payment History</Typography>
             {payments.length ? <Stack spacing={1} sx={{ mb: 2 }}>            {payments.map((payment, index) => <Box key={payment._id || index} sx={{ p: 1.25, borderBottom: `1px solid ${theme.palette.divider}` }}><Stack direction="row" justifyContent="space-between"><Typography variant="body2">#{payment.installmentNumber || index + 1} · {payment.paymentMethod || "Payment"}</Typography><Typography variant="body2" fontWeight={750}>{formatCurrency(payment.amount)}</Typography></Stack><Typography variant="caption" color="text.secondary">{payment.createdAt ? new Date(payment.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Recorded payment"}</Typography></Box>)}</Stack> : <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>No payments recorded.</Typography>}
             {showRefundStatus ? <Box sx={{ p: 1.75, mb: 2, border: `1px solid ${theme.palette.divider}`, borderRadius: "12px" }}><Typography variant="subtitle2" fontWeight={800}>{refundStatus === "PROCESSED" ? "Refunded" : "Refund Pending"}</Typography><Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>Refund amount: {formatCurrency(paidAmount)}</Typography>{canRefund ? <Stack spacing={1}><TextField select fullWidth size="small" label="Refund status" value={refundStatus} onChange={handleRefundStatusChange} disabled={savingRefundStatus}>{(order?.workflow?.payment?.allowedRefundStatuses || []).map((status) => <MenuItem key={status.code} value={status.code}>{status.label}</MenuItem>)}</TextField><Button variant="outlined" size="small" onClick={() => handleRefundStatusChange({ target: { value: refundStatus } })} disabled={savingRefundStatus}>{savingRefundStatus ? "Updating..." : "Update"}</Button></Stack> : null}</Box> : null}
@@ -971,6 +982,9 @@ export default function OrderDetailsDrawer({
 
         return {
           id: item._id || idx,
+          productId: item.productId || null,
+          variantId: item.variantId || null,
+          hsnSac: item.hsnSac || prod?.hsnSac || "",
           title,
           imageUrl: prod?.imageUrl || null,
           code: prod?.productCode || `ITEM-${idx + 1}`,
@@ -978,6 +992,12 @@ export default function OrderDetailsDrawer({
           unitPrice: item.unitPrice ?? item.totalAmount ?? 0,
           totalPrice: item.totalAmount ?? item.unitPrice ?? 0,
           taxAmount: item.taxAmount ?? 0,
+          taxableAmount: item.taxableAmount,
+          cgstRate: item.cgstRate,
+          sgstRate: item.sgstRate,
+          cgstAmount: item.cgstAmount,
+          sgstAmount: item.sgstAmount,
+          lineTotal: item.totalAmount,
           pricePending: Boolean(item.pricePending),
           scheduleGroupKey: item.scheduleGroupKey,
           requiresSiteVisit: Boolean(prod?.requiresSiteVisit || item.scheduleGroupKey === "SITE_VISIT"),
@@ -1044,6 +1064,11 @@ export default function OrderDetailsDrawer({
   const taxAmount = Number(
     order?.taxAmount ?? (Number(order?.cgstAmount || 0) + Number(order?.sgstAmount || 0))
   );
+  const itemTaxAmount = items.reduce(
+    (sum, item) => sum + Number(item.cgstAmount || 0) + Number(item.sgstAmount || 0),
+    0,
+  );
+  const finalizedTaxAmount = taxAmount || itemTaxAmount;
   const totalAmount = Number(order?.totalAmount ?? subtotal + taxAmount);
   const discountValue = Number(discountAmount) || 0;
   const adjustmentsDirty = discountValue !== Number(order?.discountAmount || 0);
@@ -2232,7 +2257,7 @@ export default function OrderDetailsDrawer({
                 <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" }, gap: 1.25 }}>
                   <TextField label="Quotation Amount (₹)" type="number" size="small" value={siteVisitQuoteInput} onChange={(event) => setSiteVisitQuoteInput(event.target.value)} inputProps={{ min: 0.01, step: "0.01" }} />
                   <TextField label="Discount (₹)" type="number" size="small" value={discountAmount} onChange={(event) => setDiscountAmount(event.target.value)} inputProps={{ min: 0, step: "0.01" }} />
-                  <TextField label="Final Amount (₹)" size="small" value={formatCurrency(Math.max(0, Number(siteVisitQuoteInput || 0) - Number(discountAmount || 0)))} InputProps={{ readOnly: true }} />
+                  <TextField label="Final Amount (₹)" size="small" value={formatCurrency(Math.max(0, Number(siteVisitQuoteInput || 0) + finalizedTaxAmount - Number(discountAmount || 0)))} InputProps={{ readOnly: true }} />
                 </Box>
                 <TextField fullWidth multiline minRows={2} label="Remarks" size="small" value={quoteRemarks} onChange={(event) => setQuoteRemarks(event.target.value)} sx={{ mt: 1.25 }} />
                 <Button variant="contained" size="small" onClick={handleSaveSiteVisitQuote} disabled={savingSiteVisitQuote || !canEnterSiteVisitQuote || Number(siteVisitQuoteInput) <= 0 || Number(discountAmount) < 0 || Number(discountAmount) > Number(siteVisitQuoteInput)} sx={{ mt: 1.5, borderRadius: "8px", textTransform: "none", fontWeight: 700 }}>{savingSiteVisitQuote ? "Saving..." : "Generate Quote"}</Button>

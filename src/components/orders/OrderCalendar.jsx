@@ -974,11 +974,7 @@ export const OrderCalendar = () => {
                   );
                 })}
               </Stack>
-            ) : (
-              <Typography variant="body2" color="text.secondary">
-                No orders match the current filters.
-              </Typography>
-            )}
+            ) : null}
           </Box>
           {canViewTechnicians && canReadAddresses ? (
             <Box

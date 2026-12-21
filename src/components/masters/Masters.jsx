@@ -17,7 +17,14 @@ import Block from "@mui/icons-material/Block";
 import EditOutlined from "@mui/icons-material/EditOutlined";
 import ListAltOutlined from "@mui/icons-material/ListAltOutlined";
 import { COMMON, CONFIRM, MASTER_CONFIG } from "../../constants/Content.js";
-import { listMaster, createMaster, updateMaster, removeMaster, setMasterActive } from "../../services/api.js";
+import {
+  listMaster,
+  createMaster,
+  updateMaster,
+  removeMaster,
+  setMasterActive,
+  listStateOptions,
+} from "../../services/api.js";
 import { useApi } from "../../hooks/useApi.js";
 import { useDebounce } from "../../hooks/useDebounce.js";
 import { usePermission } from "../../hooks/usePermission.js";
@@ -30,7 +37,7 @@ import ConfirmDialog from "../common/ConfirmDialog.jsx";
 import ProductPricingDialog from "./ProductPricingDialog.jsx";
 import EmptyState from "../common/EmptyState.jsx";
 import { ErrorBanner, FilterRow, GrowBox, PageStack } from "../../theme/styles/common.styles.js";
-import { getByPath } from "../../utils/format.js";
+import { getByPath, toOptions } from "../../utils/format.js";
 
 /** Renders a retryable API error. */
 const ErrorPanel = ({ error, onRetry }) => (
@@ -89,6 +96,18 @@ const Masters = ({ resourceKeyProp }) => {
       ? listMaster("products", { limit: 1000, includeInactive: showInactive })
       : Promise.resolve({ data: [] }),
     [resourceKey, showInactive]
+  );
+  const {
+    data: locationOptions,
+    isLoading: isLoadingLocationOptions,
+    error: locationOptionsError,
+    reload: reloadLocationOptions,
+  } = useApi(
+    () =>
+      resourceKey === "states"
+        ? listStateOptions()
+        : Promise.resolve({ data: null }),
+    [resourceKey],
   );
 
   useEffect(() => {
@@ -287,6 +306,12 @@ const Masters = ({ resourceKeyProp }) => {
       {["pricing", "durations"].includes(resourceKey) && productOptionsError ? (
         <ErrorPanel error={productOptionsError} onRetry={reloadProductOptions} />
       ) : null}
+      {resourceKey === "states" && locationOptionsError ? (
+        <ErrorPanel
+          error={locationOptionsError}
+          onRetry={reloadLocationOptions}
+        />
+      ) : null}
       {error ? <ErrorPanel error={error} onRetry={reload} /> : null}
       {!isLoading && !isLoadingAttribute && !error && !attributeError && !tableRows.length ? <EmptyState message={COMMON.EMPTY} /> : null}
       {(isLoading || isLoadingAttribute || (["pricing", "durations"].includes(resourceKey) && isLoadingProductOptions) || tableRows.length > 0) ? (
@@ -359,6 +384,23 @@ const Masters = ({ resourceKeyProp }) => {
           initialValues={editor}
           onClose={() => setEditor(null)}
           onSubmit={handleSave}
+          isBusy={isLoadingLocationOptions}
+          extraOptions={
+            resourceKey === "states"
+              ? {
+                  stateOptions: toOptions(
+                    locationOptions?.states || [],
+                    "stateName",
+                    "stateName",
+                  ),
+                  districtOptions: toOptions(
+                    locationOptions?.districts || [],
+                    "districtName",
+                    "districtName",
+                  ),
+                }
+              : undefined
+          }
         />
       )}
       <ConfirmDialog

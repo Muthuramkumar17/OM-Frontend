@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import Avatar from "@mui/material/Avatar";
+import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -59,8 +60,10 @@ import { useNotifier } from "../../context/NotifierContext.jsx";
 
 import PageHeader from "../common/PageHeader.jsx";
 import CustomerFormDialog, {
+  locationSelectionFromOption,
   sanitizeDigits,
   sanitizeLetters,
+  useLocationCatalog,
   validateAddressDetails,
   validateCustomerDetails,
 } from "./CustomerFormDialog.jsx";
@@ -142,6 +145,7 @@ export const Customers = () => {
   const canCreateOrder = canCreate(PERMISSION_MODULE.ORDERS);
   const canDelete = canDeletePermission(PERMISSION_MODULE.CUSTOMERS);
   const { notify } = useNotifier();
+  const locationCatalog = useLocationCatalog();
 
   /* list state */
   const [page, setPage] = useState(1);
@@ -366,62 +370,185 @@ export const Customers = () => {
       >
         {isNewAddress ? CUSTOMERS.ADD_ADDRESS : "Edit address"}
       </Typography>
-      {CUSTOMERS.ADDRESS_FIELDS.map((field) => (
-        <TextField
-          key={field.name}
-          select={field.name === "label"}
-          label={field.label}
-          value={addressEditor[field.name] || ""}
-          sx={
-            field.name === "label"
-              ? { "& .MuiSelect-select": { fontSize: "0.875rem" } }
-              : undefined
-          }
-          required={field.required}
-          inputProps={
-            field.name === "pincode"
-              ? { maxLength: 6, inputMode: "numeric", pattern: "[0-9]{6}" }
-              : undefined
-          }
-          error={Boolean(addressFormErrors[field.name])}
-          helperText={addressFormErrors[field.name]}
-          disabled={isSavingAddress}
-          onChange={(event) => {
-            const value =
+      {CUSTOMERS.ADDRESS_FIELDS.map((field) => {
+        const fieldError = addressFormErrors[field.name];
+        const commonProps = {
+          key: field.name,
+          label: field.label,
+          required: field.required,
+          error: Boolean(fieldError),
+          helperText: fieldError,
+          disabled: isSavingAddress,
+        };
+
+        if (field.name === "city") {
+          return (
+            <Autocomplete
+              key={field.name}
+              freeSolo
+              options={locationCatalog.cities}
+              loading={locationCatalog.loading}
+              noOptionsText={
+                locationCatalog.error
+                  ? "Unable to load operating locations"
+                  : locationCatalog.loading
+                    ? "Loading cities..."
+                    : "No matching cities"
+              }
+              inputValue={addressEditor.city || ""}
+              onInputChange={(_event, value, reason) => {
+                if (reason !== "input" && reason !== "clear") return;
+                setAddressEditor((current) => ({
+                  ...current,
+                  city: value,
+                }));
+                clearFieldError(
+                  setAddressFormErrors,
+                  "city",
+                  value,
+                  validateAddressDetails,
+                );
+              }}
+              onChange={(_event, selected) => {
+                if (!selected) return;
+                const location = locationSelectionFromOption(selected);
+                setAddressEditor((current) => ({
+                  ...current,
+                  city: location.city,
+                  district: location.district || current.district,
+                  state: location.state || current.state,
+                  pincode: location.pincode || current.pincode,
+                }));
+                setAddressFormErrors((current) => {
+                  const next = { ...current };
+                  delete next.city;
+                  if (location.district) delete next.district;
+                  if (location.state) delete next.state;
+                  if (location.pincode) delete next.pincode;
+                  return next;
+                });
+              }}
+              getOptionLabel={(option) =>
+                typeof option === "string" ? option : option.cityName || ""
+              }
+              isOptionEqualToValue={(option, value) =>
+                String(option._id || option) ===
+                String(value._id || value)
+              }
+              renderOption={(optionProps, option) => (
+                <Box component="li" {...optionProps} key={option._id}>
+                  <Typography variant="body2" fontWeight={600}>
+                    {option.cityName}
+                  </Typography>
+                </Box>
+              )}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  {...commonProps}
+                  inputProps={{
+                    ...params.inputProps,
+                    "aria-label": field.label,
+                  }}
+                />
+              )}
+            />
+          );
+        }
+
+        const isLocationField =
+          field.name === "state" || field.name === "district";
+        const isLocationReadOnly =
+          isLocationField && Boolean(addressEditor.city);
+        const isPincodeReadOnly =
+          field.name === "pincode" &&
+          Boolean(addressEditor.city && addressEditor.pincode);
+        return (
+          <TextField
+            {...commonProps}
+            select={field.name === "label" || (isLocationField && !isLocationReadOnly)}
+            disabled={isSavingAddress || isLocationReadOnly || isPincodeReadOnly}
+            value={addressEditor[field.name] || ""}
+            sx={
+              field.name === "label"
+                ? { "& .MuiSelect-select": { fontSize: "0.875rem" } }
+                : undefined
+            }
+            inputProps={
               field.name === "pincode"
-                ? sanitizeDigits(event.target.value, 6)
-                : event.target.value;
-            setAddressEditor((current) => ({
-              ...current,
-              [field.name]: value,
-            }));
-            clearFieldError(
-              setAddressFormErrors,
-              field.name,
-              value,
-              validateAddressDetails,
-            );
-          }}
-        >
-          {field.name === "label"
-            ? [
-                ...CUSTOMERS.ADDRESS_LABELS,
-                ...(addressEditor.label &&
-                !CUSTOMERS.ADDRESS_LABELS.includes(addressEditor.label)
-                  ? [addressEditor.label]
-                  : []),
-              ].map((label) => (
-                <MenuItem
-                  key={label}
-                  value={label}
-                  sx={{ fontSize: "0.875rem" }}
-                >
-                  {sentenceCase(label)}
-                </MenuItem>
-              ))
-            : null}
-        </TextField>
-      ))}
+                ? { maxLength: 6, inputMode: "numeric", pattern: "[0-9]{6}" }
+                : undefined
+            }
+            onChange={(event) => {
+              const value =
+                field.name === "pincode"
+                  ? sanitizeDigits(event.target.value, 6)
+                  : event.target.value;
+              setAddressEditor((current) => ({
+                ...current,
+                [field.name]: value,
+                ...(field.name === "state" ? { district: "" } : {}),
+              }));
+              clearFieldError(
+                setAddressFormErrors,
+                field.name,
+                value,
+                validateAddressDetails,
+              );
+              if (field.name === "state") {
+                setAddressFormErrors((current) => {
+                  const next = { ...current };
+                  delete next.district;
+                  return next;
+                });
+              }
+            }}
+          >
+            {field.name === "label"
+              ? [
+                  ...CUSTOMERS.ADDRESS_LABELS,
+                  ...(addressEditor.label &&
+                  !CUSTOMERS.ADDRESS_LABELS.includes(addressEditor.label)
+                    ? [addressEditor.label]
+                    : []),
+                ].map((label) => (
+                  <MenuItem
+                    key={label}
+                    value={label}
+                    sx={{ fontSize: "0.875rem" }}
+                  >
+                    {sentenceCase(label)}
+                  </MenuItem>
+                ))
+              : field.name === "state"
+                ? locationCatalog.states.map((state) => (
+                    <MenuItem
+                      key={state._id}
+                      value={state.stateName}
+                      sx={{ fontSize: "0.875rem" }}
+                    >
+                      {state.stateName}
+                    </MenuItem>
+                  ))
+                : field.name === "district"
+                  ? locationCatalog.districts
+                      .filter(
+                        (district) =>
+                          district.stateName === addressEditor.state,
+                      )
+                      .map((district) => (
+                        <MenuItem
+                          key={district._id}
+                          value={district.districtName}
+                          sx={{ fontSize: "0.875rem" }}
+                        >
+                          {district.districtName}
+                        </MenuItem>
+                      ))
+                  : null}
+          </TextField>
+        );
+      })}
       <FilterRow sx={{ gridColumn: { xs: "auto", sm: "1 / -1" } }}>
         <Button
           type="submit"
@@ -453,7 +580,8 @@ export const Customers = () => {
       {/* ── Page header ── */}
       <PageHeader
         title={CUSTOMERS.TITLE}
-        actions={
+        actions={null}
+        /* Existing New Customer action intentionally hidden:
           canWrite ? (
             <Button
               variant="contained"
@@ -463,7 +591,7 @@ export const Customers = () => {
               {CUSTOMERS.NEW}
             </Button>
           ) : null
-        }
+        */
       />
 
       {/* ── Phone-first search and customer status filter ── */}
@@ -1124,6 +1252,7 @@ export const Customers = () => {
                       street: "",
                       area: "",
                       city: "",
+                      district: "",
                       state: "",
                       pincode: "",
                     });
@@ -1195,6 +1324,7 @@ export const Customers = () => {
                         address.street,
                         address.area,
                         address.city,
+                        address.district,
                         address.state,
                         address.pincode,
                       ]

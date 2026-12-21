@@ -6,7 +6,6 @@ export const NAVIGATION = [
     group: "OPERATIONS",
     items: [
       { id: "dashboard", label: "Dashboard", path: ROUTES.DASHBOARD, module: PERMISSION_MODULE.DASHBOARD, iconKey: "dashboard" },
-      { id: "customers", label: "Customers", path: ROUTES.CUSTOMERS, module: PERMISSION_MODULE.CUSTOMERS, iconKey: "customers" },
       {
         id: "orders",
         label: "Orders",
@@ -20,6 +19,7 @@ export const NAVIGATION = [
           { id: "order-settings", label: "Order Settings", path: ROUTES.ORDER_SETTINGS, module: PERMISSION_MODULE.SETTINGS, iconKey: "settings", hidden: true },
         ],
       },
+      { id: "customers", label: "Customers", path: ROUTES.CUSTOMERS, module: PERMISSION_MODULE.CUSTOMERS, iconKey: "customers" },
       { id: "visits", label: "Site Visits & Installations", path: ROUTES.VISITS, module: PERMISSION_MODULE.VISITS, iconKey: "visits", hidden: true },
       { id: "calendar", label: "Scheduling Calendar", path: ROUTES.BOOKING_CALENDAR, module: PERMISSION_MODULE.CALENDAR, iconKey: "calendar", hidden: true },
       { id: "invoices", label: "Invoices", path: ROUTES.INVOICES, module: PERMISSION_MODULE.INVOICES, iconKey: "invoices" },
@@ -34,6 +34,7 @@ export const NAVIGATION = [
       { id: "pricing", label: "Pricing", path: masterPath("pricing"), module: PERMISSION_MODULE.PRICING, iconKey: "pricing" },
       { id: "time-slots", label: "Time Slots", path: masterPath("time-slots"), module: PERMISSION_MODULE.SCHEDULING, iconKey: "timeSlots" },
       { id: "taxes", label: "Taxes", path: masterPath("taxes"), module: PERMISSION_MODULE.SETTINGS, iconKey: "taxes" },
+      { id: "states", label: "Cities & States", path: masterPath("states"), module: PERMISSION_MODULE.SETTINGS, iconKey: "states" },
     ],
   },
   {

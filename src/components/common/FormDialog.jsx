@@ -70,6 +70,37 @@ const isEmptyValue = (value) =>
   (typeof value === "string" && !value.trim()) ||
   (Array.isArray(value) && value.length === 0);
 
+const validateField = (field, value, values, optionMap, isCreate) => {
+  if (!isVisible(field, values, optionMap)) return "";
+  const required = field.required || (field.requiredOnCreate && isCreate);
+  if (required && isEmptyValue(value)) return COMMON.REQUIRED;
+  if (isEmptyValue(value)) return "";
+
+  if (field.type === "number") {
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue)) return "Enter a valid number.";
+    if (field.min !== undefined && numericValue < field.min)
+      return `Must be at least ${field.min}.`;
+    if (field.max !== undefined && numericValue > field.max)
+      return `Must be no more than ${field.max}.`;
+  } else if (field.type === "email") {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim()))
+      return field.validationMessage || "Enter a valid email address.";
+  } else if (
+    field.minLength !== undefined &&
+    String(value).length < field.minLength
+  ) {
+    return (
+      field.validationMessage ||
+      `Use at least ${field.minLength} characters.`
+    );
+  } else if (field.pattern) {
+    if (!new RegExp(field.pattern, field.patternFlags).test(String(value).trim()))
+      return field.validationMessage || `Enter a valid ${field.label.toLowerCase()}.`;
+  }
+  return "";
+};
+
 const ImageUploadField = ({ label, value, previewUrl, error, onChange }) => {
   const [preview, setPreview] = useState(previewUrl || "");
   const isFile = typeof File !== "undefined" && value instanceof File;
@@ -218,6 +249,10 @@ export const FormDialog = ({
                 ? "email"
               : endpoint === "skills"
                 ? "skillName"
+                : endpoint === "states"
+                  ? "stateName"
+                : endpoint === "areas"
+                  ? "areaName"
                 : endpoint === "products"
                   ? "productName"
                 : "name";
@@ -246,11 +281,25 @@ export const FormDialog = ({
 
   const handleChange = (name, value) => {
     setUnsavedChanges(true);
-    setValues((current) => ({ ...current, [name]: value }));
+    setValues((current) => ({
+      ...current,
+      [name]: value,
+      ...(name === "stateName" ? { districtName: "" } : {}),
+    }));
+    const field = fields.find((item) => item.name === name);
     setFieldErrors((current) => {
-      if (!current[name]) return current;
+      if (!current[name] || !field) return current;
+      const error = validateField(
+        field,
+        value,
+        { ...values, [name]: value },
+        optionMap,
+        !initialValues?._id,
+      );
       const next = { ...current };
-      delete next[name];
+      if (error) next[name] = error;
+      else delete next[name];
+      if (name === "stateName") delete next.districtName;
       return next;
     });
     setSubmitError("");
@@ -287,31 +336,14 @@ export const FormDialog = ({
   const handleSubmit = async () => {
     const local = {};
     fields.forEach((field) => {
-      if (!isVisible(field, values, optionMap)) return;
-      const required = field.required || (field.requiredOnCreate && !initialValues?._id);
-      const value = values[field.name];
-      if (required && isEmptyValue(value)) {
-        local[field.name] = COMMON.REQUIRED;
-        return;
-      }
-      if (field.type === "number" && !isEmptyValue(value)) {
-        const numericValue = Number(value);
-        if (!Number.isFinite(numericValue)) {
-          local[field.name] = "Enter a valid number.";
-        } else if (field.min !== undefined && numericValue < field.min) {
-          local[field.name] = `Must be at least ${field.min}.`;
-        } else if (field.max !== undefined && numericValue > field.max) {
-          local[field.name] = `Must be no more than ${field.max}.`;
-        }
-      } else if (field.type === "email" && !isEmptyValue(value)) {
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim())) {
-          local[field.name] = field.validationMessage || "Enter a valid email address.";
-        }
-      } else if (field.pattern && !isEmptyValue(value)) {
-        if (!new RegExp(field.pattern, field.patternFlags).test(String(value).trim())) {
-          local[field.name] = field.validationMessage || `Enter a valid ${field.label.toLowerCase()}.`;
-        }
-      }
+      const error = validateField(
+        field,
+        values[field.name],
+        values,
+        optionMap,
+        !initialValues?._id,
+      );
+      if (error) local[field.name] = error;
     });
     setFieldErrors(local);
     setSubmitError("");
@@ -323,8 +355,13 @@ export const FormDialog = ({
       setUnsavedChanges(false);
       clearDialogDirty();
     } catch (err) {
-      setFieldErrors(mapErrors(err.errors));
-      setSubmitError(err.response?.data?.message || err.message || "Unable to save this record.");
+      const responseData = err.response?.data;
+      setFieldErrors(mapErrors(responseData?.errors || err.errors));
+      setSubmitError(
+        responseData?.message ||
+          err.message ||
+          "Unable to save this record.",
+      );
     }
   };
 
@@ -366,10 +403,17 @@ export const FormDialog = ({
                 />
               );
             }
-            const options =
+            let options =
               (field.ref && optionMap[field.ref]) ||
               (field.optionsKey && (optionMap[field.optionsKey] || STATIC_OPTIONS[field.optionsKey])) ||
               [];
+            if (field.filterBy && field.filterOptionAttr) {
+              options = options.filter(
+                (option) =>
+                  String(option[field.filterOptionAttr] || "") ===
+                  String(values[field.filterBy] || ""),
+              );
+            }
             const required = field.required || (field.requiredOnCreate && !initialValues?._id);
             if (field.type === "multiselect") {
               const selectedValues = Array.isArray(values[field.name]) ? values[field.name] : [];
@@ -441,7 +485,7 @@ export const FormDialog = ({
                 label={field.label}
                 type={field.type === "number" ? "number" : field.type === "password" ? "password" : field.type === "time" ? "time" : field.type === "date" ? "date" : field.type === "email" ? "email" : field.type === "tel" ? "tel" : "text"}
                 value={values[field.name] ?? ""}
-                onChange={(event) => handleChange(field.name, field.type === "tel" ? event.target.value.replace(/\D/g, "").slice(0, field.maxLength || 10) : event.target.value)}
+                onChange={(event) => handleChange(field.name, (field.type === "tel" || field.name === "hsnSac") ? event.target.value.replace(/\D/g, "").slice(0, field.maxLength || 10) : event.target.value)}
                 required={required}
                 error={Boolean(fieldErrors[field.name])}
                 helperText={fieldErrors[field.name] || field.helperText}
@@ -454,7 +498,7 @@ export const FormDialog = ({
                   ...(field.max !== undefined ? { max: field.max } : {}),
                   ...(field.step !== undefined ? { step: field.step } : {}),
                   ...(field.maxLength !== undefined ? { maxLength: field.maxLength } : {}),
-                  ...(field.type === "tel" ? { inputMode: "numeric" } : {}),
+                  ...((field.type === "tel" || field.name === "hsnSac") ? { inputMode: "numeric" } : {}),
                 }}
               >
                 {field.type === "select" || field.type === "multiselect"

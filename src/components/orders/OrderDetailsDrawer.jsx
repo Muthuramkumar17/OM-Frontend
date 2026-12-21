@@ -108,7 +108,7 @@ function PaymentDrawer({
   discountAmount, setDiscountAmount, discountValue, canAdjustPayment, savingAdjustments,
   handleSaveAdjustments, installmentAmount, setInstallmentAmount, installmentMethod,
   setInstallmentMethod, installmentReference, setInstallmentReference, recordingPayment,
-  handleRecordPayment, refundStatus, showRefundStatus, savingRefundStatus,
+  handleRecordPayment, refundStatus, refundStatusDraft, showRefundStatus, savingRefundStatus,
   handleRefundStatusChange, displayPaymentStatus, isCancelledOrder,
 }) {
   const siteVisitQuote = Number(order?.siteVisitReport?.quotedAmount || 0);
@@ -164,7 +164,7 @@ function PaymentDrawer({
              }} inputProps={{ min: 0.01, max: displayBalanceDue, step: "0.01" }} helperText={`Maximum payable: ${formatCurrency(displayBalanceDue)}`} /><TextField select label="Payment method" size="small" value={installmentMethod} onChange={(event) => setInstallmentMethod(event.target.value)}>{paymentMethods.map((method) => <MenuItem key={method._id} value={method.methodName}>{method.methodName}</MenuItem>)}</TextField>{!String(installmentMethod).toLowerCase().includes("cash") ? <TextField label="Transaction / reference no." size="small" value={installmentReference} onChange={(event) => setInstallmentReference(event.target.value)} /> : null}<Button variant="contained" onClick={handleRecordPayment} disabled={recordingPayment || !installmentMethod || Number(installmentAmount) <= 0}>{recordingPayment ? "Saving..." : "Record payment"}</Button></Stack></Box> : null}
             <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>Payment History</Typography>
             {payments.length ? <Stack spacing={1} sx={{ mb: 2 }}>            {payments.map((payment, index) => <Box key={payment._id || index} sx={{ p: 1.25, borderBottom: `1px solid ${theme.palette.divider}` }}><Stack direction="row" justifyContent="space-between"><Typography variant="body2">#{payment.installmentNumber || index + 1} · {payment.paymentMethod || "Payment"}</Typography><Typography variant="body2" fontWeight={750}>{formatCurrency(payment.amount)}</Typography></Stack><Typography variant="caption" color="text.secondary">{payment.createdAt ? new Date(payment.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "Recorded payment"}</Typography></Box>)}</Stack> : <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>No payments recorded.</Typography>}
-            {showRefundStatus ? <Box sx={{ p: 1.75, mb: 2, border: `1px solid ${theme.palette.divider}`, borderRadius: "12px" }}><Typography variant="subtitle2" fontWeight={800}>{refundStatus === "PROCESSED" ? "Refunded" : "Refund Pending"}</Typography><Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>Refund amount: {formatCurrency(paidAmount)}</Typography>{canRefund ? <Stack spacing={1}><TextField select fullWidth size="small" label="Refund status" value={refundStatus} onChange={handleRefundStatusChange} disabled={savingRefundStatus}>{(order?.workflow?.payment?.allowedRefundStatuses || []).map((status) => <MenuItem key={status.code} value={status.code}>{status.label}</MenuItem>)}</TextField><Button variant="outlined" size="small" onClick={() => handleRefundStatusChange({ target: { value: refundStatus } })} disabled={savingRefundStatus}>{savingRefundStatus ? "Updating..." : "Update"}</Button></Stack> : null}</Box> : null}
+            {showRefundStatus ? <Box sx={{ p: 1.75, mb: 2, border: `1px solid ${theme.palette.divider}`, borderRadius: "12px" }}><Typography variant="subtitle2" fontWeight={800}>{refundStatus === "PROCESSED" ? "Refunded" : "Refund Pending"}</Typography><Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>Refund amount: {formatCurrency(paidAmount)}</Typography>{canRefund ? <Stack spacing={1}><TextField select fullWidth size="small" label="Refund status" value={refundStatusDraft} onChange={handleRefundStatusChange} disabled={savingRefundStatus}>{(order?.workflow?.payment?.allowedRefundStatuses || []).map((status) => <MenuItem key={status.code} value={status.code}>{status.label}</MenuItem>)}</TextField><Button variant="outlined" size="small" onClick={() => handleRefundStatusChange({ currentTarget: { tagName: "BUTTON" }, target: { value: refundStatusDraft } })} disabled={savingRefundStatus || refundStatusDraft === refundStatus}>{savingRefundStatus ? "Updating..." : "Update"}</Button></Stack> : null}</Box> : null}
           </>
         )}
       </Box>
@@ -619,6 +619,7 @@ export default function OrderDetailsDrawer({
   const [discountAmount, setDiscountAmount] = useState("0");
   const [savingAdjustments, setSavingAdjustments] = useState(false);
   const [savingRefundStatus, setSavingRefundStatus] = useState(false);
+  const [refundStatusDraft, setRefundStatusDraft] = useState("");
   const [paymentDrawerOpen, setPaymentDrawerOpen] = useState(false);
 
   const targetOrderId =
@@ -1006,21 +1007,7 @@ export default function OrderDetailsDrawer({
             : [],
         };
       });
-      if (
-        hasFulfillmentGroupCards ||
-        (primaryVisit?.visitType !== "SITE_VISIT" && primaryVisit?.type !== "SITE_VISIT")
-      ) {
-        return orderItems;
-      }
-      const siteVisitGroupKey =
-        primaryVisit.scheduleGroupKey ||
-        order?.fulfillmentGroups?.find((group) => group.type === "SITE_VISIT")?.key ||
-        "SITE_VISIT";
-      return orderItems.filter(
-        (item) =>
-          item.scheduleGroupKey === siteVisitGroupKey ||
-          (!item.scheduleGroupKey && item.requiresSiteVisit),
-      );
+      return orderItems;
     }
 
     const pRaw = order?.product || visit?.product;
@@ -1138,6 +1125,9 @@ export default function OrderDetailsDrawer({
   const paymentSummaryAction = balanceDue > 0 ? "Manage Payments" : "View Details";
   const resolvedPaymentStatus = backendWorkflow?.payment?.status || "";
   const refundStatus = String(backendWorkflow?.payment?.refundStatus || "").toUpperCase();
+  useEffect(() => {
+    setRefundStatusDraft(refundStatus);
+  }, [refundStatus]);
   const displayPaymentStatus = backendWorkflow?.payment?.displayStatus || resolvedPaymentStatus;
   const showRefundStatus = Boolean(canReadRefunds && backendWorkflow?.payment?.hasRefund);
   const canRefund = Boolean(canReadRefunds && canUpdateRefunds && workflowActions?.canRefund);
@@ -1254,17 +1244,21 @@ export default function OrderDetailsDrawer({
 
   const handleRefundStatusChange = async (event) => {
     const nextRefundStatus = event.target.value;
-    if (!targetOrderId || !canRefund || savingRefundStatus) return;
+    if (event.currentTarget?.tagName !== "BUTTON") {
+      setRefundStatusDraft(nextRefundStatus);
+      return;
+    }
+    if (!targetOrderId || !canRefund || savingRefundStatus || !refundStatusDraft || refundStatusDraft === refundStatus) return;
     try {
       setSavingRefundStatus(true);
-      await updateOrder(targetOrderId, { refundStatus: nextRefundStatus });
+      await updateOrder(targetOrderId, { refundStatus: refundStatusDraft });
       await reloadWorkflowData(targetOrderId);
       await createAuditLog({
         entity: "Order",
         entityId: targetOrderId,
         action: "UPDATE",
         before: { refundStatus },
-        after: { refundStatus: nextRefundStatus, action: "REFUND_STATUS_UPDATED" },
+        after: { refundStatus: refundStatusDraft, action: "REFUND_STATUS_UPDATED" },
       }).catch(() => {});
       notify("Refund status updated.", "success");
       refresh?.();
@@ -2314,6 +2308,7 @@ export default function OrderDetailsDrawer({
         recordingPayment={recordingPayment}
         handleRecordPayment={handleRecordPayment}
         refundStatus={refundStatus}
+        refundStatusDraft={refundStatusDraft}
         showRefundStatus={showRefundStatus}
         savingRefundStatus={savingRefundStatus}
         handleRefundStatusChange={handleRefundStatusChange}
@@ -2350,7 +2345,6 @@ export default function OrderDetailsDrawer({
           />
         </DialogContent>
         <DialogActions className="invoice-preview-no-print" sx={{ px: 2.5, py: 1.5 }}>
-          <Button onClick={() => setInvoicePreviewOpen(false)}>Close</Button>
           <Button
             variant="contained"
             startIcon={<PrintOutlined />}

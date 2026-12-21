@@ -95,9 +95,9 @@ export const idOf = (value) => {
 };
 
 /** Maps API rows to select options. */
-export const toOptions = (rows = [], labelKey = "name") =>
+export const toOptions = (rows = [], labelKey = "name", valueKey = "_id") =>
   rows.map((row) => ({
-    value: String(row._id || row.id || row.value),
+    value: String(row[valueKey] || row._id || row.id || row.value),
     label: row[labelKey] || row.roleName || row.name || row.fullName || row.email || row.code || String(row._id),
     code: row.code,
     pricingBasis: row.pricingBasis,

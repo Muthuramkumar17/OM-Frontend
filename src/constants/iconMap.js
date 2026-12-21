@@ -26,6 +26,7 @@ import CleaningServicesOutlined from "@mui/icons-material/CleaningServicesOutlin
 import AutoAwesomeOutlined from "@mui/icons-material/AutoAwesomeOutlined";
 import DescriptionOutlined from "@mui/icons-material/DescriptionOutlined";
 import AssessmentOutlined from "@mui/icons-material/AssessmentOutlined";
+import PublicOutlined from "@mui/icons-material/PublicOutlined";
 
 import AddCircleOutline from "@mui/icons-material/AddCircleOutline";
 import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
@@ -53,6 +54,7 @@ export const ICON_MAP = {
   durations: TimerOutlined,
   timeSlots: ScheduleOutlined,
   taxes: AccountBalanceOutlined,
+  states: PublicOutlined,
   terms: EventRepeatOutlined,
   frequencies: EventRepeatOutlined,
   bathrooms: BathroomOutlined,

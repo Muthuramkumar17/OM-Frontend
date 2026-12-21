@@ -70,8 +70,12 @@ const Login = () => {
           : getPermissionHomeRoute(loggedUser?.roleId?.permissions),
         { replace: true }
       );
-    } catch {
-      setError(LOGIN.ERROR || "Invalid email or password. Please try again.");
+    } catch (requestError) {
+      setError(
+        requestError?.response
+          ? LOGIN.ERROR || "Invalid email or password. Please try again."
+          : "Unable to connect to the server. Please ensure the backend is running and try again.",
+      );
     } finally {
       setIsBusy(false);
     }

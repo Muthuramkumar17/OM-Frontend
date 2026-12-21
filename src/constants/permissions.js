@@ -73,6 +73,7 @@ export const getMasterPermissionModule = (resourceKey) => ({
   pricing: PERMISSION_MODULE.PRICING,
   "time-slots": PERMISSION_MODULE.SCHEDULING,
   taxes: PERMISSION_MODULE.SETTINGS,
+  states: PERMISSION_MODULE.SETTINGS,
   skills: PERMISSION_MODULE.SETTINGS,
   roles: PERMISSION_MODULE.ROLES,
   "subscription-plans": PERMISSION_MODULE.SUBSCRIPTIONS,

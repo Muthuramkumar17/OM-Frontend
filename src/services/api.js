@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const DEFAULT_API_BASE_URL = "https://om-backend-zh1g.onrender.com/api";
+const DEFAULT_API_BASE_URL = "http://localhost:5000/api";
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
 const client = axios.create({ baseURL: API_BASE_URL, timeout: 90000 });
 const MAX_GET_RETRIES = 2;
@@ -167,6 +167,13 @@ export const createAddress = (customerIdOrPayload, maybePayload) => {
 export const updateAddress = (id, payload) => put(`/addresses/${id}`, payload);
 export const removeAddress = (id) => del(`/addresses/${id}`);
 export const setDefaultAddress = (id) => put(`/addresses/${id}/default`, {});
+
+export const listStates = (params) =>
+  cachedGet(`states:${JSON.stringify(params || {})}`, () =>
+    get("/states", { params }),
+  );
+export const listStateOptions = () =>
+  listStates({ scope: "options", limit: 1000 });
 
 export const listUsers = (params) => get("/users", { params });
 export const createUser = (payload) => post("/users", payload);

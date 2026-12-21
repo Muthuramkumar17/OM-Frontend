@@ -452,15 +452,25 @@ export const ReviewStep = ({
                       display: "flex",
                       alignItems: "baseline",
                       justifyContent: "flex-start",
-                      gap: 0.5,
+                      gap: 1.5,
                     }}
                   >
-                    <Typography variant="body2" fontWeight={700}>
-                      {Number(discountAmount) > 0 ? "Total after discount" : "Total payable"}
-                    </Typography>
-                    <Typography variant="h6" fontWeight={800} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>
-                      {formatCurrency(payableTotal)}
-                    </Typography>
+                    <Box>
+                      <Typography variant="body2" fontWeight={700}>
+                        Discount amount
+                      </Typography>
+                      <Typography variant="h6" fontWeight={800} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>
+                        {formatCurrency(discountAmount)}
+                      </Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="body2" fontWeight={700}>
+                        {Number(discountAmount) > 0 ? "Total after discount" : "Total payable"}
+                      </Typography>
+                      <Typography variant="h6" fontWeight={800} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>
+                        {formatCurrency(payableTotal)}
+                      </Typography>
+                    </Box>
                   </Box>
                 </Box>
               ) : null}

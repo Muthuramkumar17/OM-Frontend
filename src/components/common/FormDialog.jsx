@@ -21,7 +21,7 @@ import Autocomplete from "@mui/material/Autocomplete";
 import { COMMON, STATIC_OPTIONS } from "../../constants/Content.js";
 import { useUnsavedChanges } from "../../context/UnsavedChangesContext.jsx";
 import { listMaster, resolveApiAssetUrl } from "../../services/api.js";
-import { idOf, toOptions } from "../../utils/format.js";
+import { formatTextField, idOf, toOptions } from "../../utils/format.js";
 import { Loader } from "./Loader.jsx";
 import { FormStack } from "../../theme/styles/common.styles.js";
 
@@ -38,9 +38,10 @@ const isVisible = (field, values, optionMap) => {
 };
 
 /** Coerces form values to API types. */
-const serialize = (fields, values, optionMap) => {
+const serialize = (fields, values, optionMap, isCreate) => {
   const body = {};
   fields.forEach((field) => {
+    if (field.autoSequence && isCreate) return;
     if (!isVisible(field, values, optionMap)) return;
     let value = values[field.name];
     if (field.type === "image") {
@@ -70,8 +71,17 @@ const isEmptyValue = (value) =>
   (typeof value === "string" && !value.trim()) ||
   (Array.isArray(value) && value.length === 0);
 
-const validateField = (field, value, values, optionMap, isCreate) => {
+const validateField = (
+  field,
+  value,
+  values,
+  optionMap,
+  isCreate,
+  existingRows = [],
+  currentId,
+) => {
   if (!isVisible(field, values, optionMap)) return "";
+  if (field.autoSequence && isCreate) return "";
   const required = field.required || (field.requiredOnCreate && isCreate);
   if (required && isEmptyValue(value)) return COMMON.REQUIRED;
   if (isEmptyValue(value)) return "";
@@ -94,9 +104,31 @@ const validateField = (field, value, values, optionMap, isCreate) => {
       field.validationMessage ||
       `Use at least ${field.minLength} characters.`
     );
+  } else if (
+    field.maxLength !== undefined &&
+    String(value).length > field.maxLength
+  ) {
+    return (
+      field.validationMessage ||
+      `Use no more than ${field.maxLength} characters.`
+    );
   } else if (field.pattern) {
     if (!new RegExp(field.pattern, field.patternFlags).test(String(value).trim()))
       return field.validationMessage || `Enter a valid ${field.label.toLowerCase()}.`;
+  }
+  if (field.unique && existingRows.some((row) =>
+    idOf(row) !== currentId &&
+    String(row[field.name] || "").trim().toLowerCase() ===
+      String(value).trim().toLowerCase()
+  )) {
+    return field.uniqueMessage || `${field.label} already exists.`;
+  }
+  if (field.uniqueWithin && existingRows.some((row) =>
+    idOf(row) !== currentId &&
+    String(row[field.uniqueWithin]?._id || row[field.uniqueWithin] || "") === String(values[field.uniqueWithin] || "") &&
+    String(row[field.name] || "").trim().toLowerCase() === String(value).trim().toLowerCase()
+  )) {
+    return field.uniqueMessage || `${field.label} already exists.`;
   }
   return "";
 };
@@ -200,6 +232,7 @@ export const FormDialog = ({
   onSubmit,
   isBusy,
   extraOptions,
+  existingRows = [],
 }) => {
   const [values, setValues] = useState({});
   const [fieldErrors, setFieldErrors] = useState({});
@@ -207,6 +240,8 @@ export const FormDialog = ({
   const [optionMap, setOptionMap] = useState({});
   const [optionsError, setOptionsError] = useState("");
   const [loadingOptions, setLoadingOptions] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const { setUnsavedChanges, clearDialogDirty } = useUnsavedChanges();
 
   const refs = useMemo(
@@ -223,11 +258,16 @@ export const FormDialog = ({
       else if (field.type === "multiselect") seed[field.name] = (Array.isArray(raw) ? raw : []).map((item) => idOf(item.attribute || item));
       else if (field.type === "select") seed[field.name] = idOf(raw);
       else if (raw === null || raw === undefined) seed[field.name] = "";
-      else seed[field.name] = raw;
+      else seed[field.name] =
+        field.type === "text"
+          ? formatTextField(field.name, raw, field.preserveCase)
+          : raw;
     });
     setValues(seed);
     setFieldErrors({});
     setSubmitError("");
+    setIsSubmitting(false);
+    setIsCancelling(false);
   }, [open, fields, initialValues]);
 
   useEffect(() => {
@@ -239,8 +279,11 @@ export const FormDialog = ({
       const next = { ...extraOptions };
       try {
         for (const endpoint of refs) {
-          const result = await listMaster(endpoint, { limit: endpoint === "products" ? 1000 : 100 });
-          const rows = result.data || [];
+          const result = await listMaster(endpoint, {
+            limit: endpoint === "products" ? 1000 : 100,
+            ...(endpoint === "products" ? { includeInactive: false } : {}),
+          });
+          const rows = (result.data || []).filter((row) => endpoint !== "products" || row.isActive !== false);
           const labelKey = endpoint === "roles"
             ? "roleName"
             : endpoint === "product-attributes"
@@ -280,21 +323,27 @@ export const FormDialog = ({
   }, [open, refs, extraOptions, fields]);
 
   const handleChange = (name, value) => {
+    const field = fields.find((item) => item.name === name);
+    const normalizedValue =
+      field?.type === "text"
+        ? formatTextField(name, value, field.preserveCase)
+        : value;
     setUnsavedChanges(true);
     setValues((current) => ({
       ...current,
-      [name]: value,
+      [name]: normalizedValue,
       ...(name === "stateName" ? { districtName: "" } : {}),
     }));
-    const field = fields.find((item) => item.name === name);
     setFieldErrors((current) => {
       if (!current[name] || !field) return current;
       const error = validateField(
         field,
-        value,
-        { ...values, [name]: value },
+        normalizedValue,
+        { ...values, [name]: normalizedValue },
         optionMap,
         !initialValues?._id,
+        existingRows,
+        initialValues?._id,
       );
       const next = { ...current };
       if (error) next[name] = error;
@@ -306,6 +355,8 @@ export const FormDialog = ({
   };
 
   const handleClose = () => {
+    if (isSubmitting || isCancelling) return;
+    setIsCancelling(true);
     setUnsavedChanges(false);
     clearDialogDirty();
     onClose();
@@ -334,6 +385,7 @@ export const FormDialog = ({
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
     const local = {};
     fields.forEach((field) => {
       const error = validateField(
@@ -342,6 +394,8 @@ export const FormDialog = ({
         values,
         optionMap,
         !initialValues?._id,
+        existingRows,
+        initialValues?._id,
       );
       if (error) local[field.name] = error;
     });
@@ -351,7 +405,10 @@ export const FormDialog = ({
       return;
     }
     try {
-      await onSubmit(serialize(fields, values, optionMap));
+      setIsSubmitting(true);
+      await onSubmit(
+        serialize(fields, values, optionMap, !initialValues?._id),
+      );
       setUnsavedChanges(false);
       clearDialogDirty();
     } catch (err) {
@@ -362,6 +419,8 @@ export const FormDialog = ({
           err.message ||
           "Unable to save this record.",
       );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -373,6 +432,7 @@ export const FormDialog = ({
         {optionsError ? <Alert severity="error" sx={{ mb: 2 }}>{optionsError}</Alert> : null}
         <FormStack>
           {fields.map((field) => {
+            if (field.autoSequence && !initialValues?._id) return null;
             if (!isVisible(field, values, optionMap)) return null;
             if (field.ref && loadingOptions) {
               return <Loader key={field.name} fullScreen={false} minHeight={56} />;
@@ -518,9 +578,11 @@ export const FormDialog = ({
         </FormStack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={handleClose}>{COMMON.CANCEL}</Button>
-        <Button variant="contained" onClick={handleSubmit} disabled={isBusy || loadingOptions}>
-          {COMMON.SAVE}
+        <Button onClick={handleClose} disabled={isSubmitting || isCancelling}>
+          {isCancelling ? "Cancelling..." : COMMON.CANCEL}
+        </Button>
+          <Button variant="contained" onClick={handleSubmit} disabled={isBusy || loadingOptions || isSubmitting}>
+          {isSubmitting ? "Saving..." : COMMON.SAVE}
         </Button>
       </DialogActions>
     </Dialog>

@@ -160,8 +160,38 @@ export const renderBackendWorkflowProgress = (workflow) => {
   if (!workflow || !Array.isArray(workflow.steps)) {
     return null;
   }
+  const backendSteps = workflow.steps.map((step, index) => ({
+    ...step,
+    stepNumber: index + 1,
+  }));
+  const technicianIndex = backendSteps.findIndex((step) =>
+    /technician/i.test(`${step.code || ""} ${step.label || ""}`),
+  );
+  const inProgressIndex = backendSteps.findIndex((step) =>
+    /in[ _-]?progress/i.test(`${step.code || ""} ${step.label || ""}`),
+  );
+  if (inProgressIndex >= 0 && technicianIndex < 0) {
+    backendSteps.splice(inProgressIndex, 0, {
+      code: "TECHNICIAN",
+      label: "Technician",
+      shortLabel: "Technician",
+      icon: "technician",
+      date: null,
+      isCompleted: Boolean(backendSteps[inProgressIndex]?.isCompleted || backendSteps[inProgressIndex]?.isCurrent),
+      isCurrent: false,
+      isPending: !Boolean(backendSteps[inProgressIndex]?.isCompleted || backendSteps[inProgressIndex]?.isCurrent),
+    });
+  }
+  const steps = backendSteps.map((step, index) => ({
+    ...step,
+    stepNumber: index + 1,
+  }));
+  const currentIndex = steps.findIndex((step) => step.isCurrent);
+  const progressPercent = steps.length > 1 && currentIndex >= 0
+    ? (currentIndex / (steps.length - 1)) * 100
+    : workflow.progressPercent;
   return {
-    steps: workflow.steps.map((step, index) => ({
+    steps: steps.map((step, index) => ({
       key: step.code,
       stepNumber: index + 1,
       label: step.label,
@@ -173,7 +203,7 @@ export const renderBackendWorkflowProgress = (workflow) => {
       Icon: STATUS_ICONS[step.icon] || EditNoteOutlined,
     })),
     isCancelled: Boolean(workflow.isCancelled),
-    progressPercent: workflow.progressPercent,
+    progressPercent,
     status: workflow.currentStatus,
   };
 };

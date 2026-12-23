@@ -10,6 +10,79 @@ const INR = new Intl.NumberFormat(APP.LOCALE, {
   maximumFractionDigits: 2,
 });
 
+const CASE_SENSITIVE_FIELDS = new Set([
+  "email",
+  "password",
+  "temporaryPassword",
+  "mobile",
+  "alternateMobile",
+  "phone",
+  "pincode",
+  "hsnSac",
+  "imageUrl",
+  "website",
+  "upiId",
+  "gstin",
+  "pan",
+  "cinNumber",
+  "accountNumber",
+  "ifscCode",
+  "invoicePrefix",
+  "productCode",
+  "technicianCode",
+  "customerCode",
+  "orderNumber",
+  "paymentNumber",
+  "invoiceNumber",
+  "checkoutSubmissionId",
+  "transactionReference",
+  "transactionRef",
+  "code",
+  "status",
+  "type",
+  "flow",
+  "source",
+  "tone",
+  "icon",
+  "color",
+  "key",
+  "action",
+  "entity",
+  "ip",
+  "userAgent",
+  "label",
+  "value",
+  "methodName",
+  "paymentMethod",
+  "paymentType",
+  "refundStatus",
+  "workflowGroup",
+  "workflowAction",
+  "scheduleGroupKey",
+  "startTime",
+  "endTime",
+  "preferredStartTime",
+  "preferredEndTime",
+  "siteVisitStartTime",
+  "siteVisitEndTime",
+  "installationStartTime",
+  "installationEndTime",
+]);
+
+/** Capitalizes the first letter of each word and lowercases the rest. */
+export const formatWords = (value) =>
+  String(value ?? "")
+    .toLowerCase()
+    .replace(/(^|[^\p{L}\p{N}])(\p{L})/gu, (_match, separator, letter) =>
+      `${separator}${letter.toUpperCase()}`,
+    );
+
+/** Formats an ordinary manually entered text field while preserving case-sensitive values. */
+export const formatTextField = (fieldName, value, preserveCase = false) =>
+  preserveCase || CASE_SENSITIVE_FIELDS.has(fieldName)
+    ? value
+    : formatWords(value);
+
 /** Formats a number as Indian rupees. */
 export const formatCurrency = (value) => {
   if (value === null || value === undefined || value === "") return "—";

@@ -97,7 +97,9 @@ export const OrderLayout = () => {
         {isNewOrder && (
           <OrderBooking
             onOrderCompleted={handleOrderCompleted}
-            onCancel={() => navigate(ROUTES.ORDERS)}
+            onCancel={() =>
+              navigate(location.state?.returnTo || ordersRoute)
+            }
           />
         )}
       </Suspense>

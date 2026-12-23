@@ -106,7 +106,15 @@ export const getComponents = (palette, shape, typography) => {
     },
 
     /* ─── Inputs ───────────────────────────────────────────────── */
-    MuiTextField: { defaultProps: { size: "small", fullWidth: true } },
+    MuiTextField: {
+      defaultProps: {
+        size: "small",
+        fullWidth: true,
+        onWheel: (event) => {
+          if (event.target?.type === "number") event.target.blur();
+        },
+      },
+    },
     MuiInputLabel: {
       styleOverrides: {
         root: { fontWeight: 500, "&.Mui-focused": { color: palette.primary.main } },
@@ -132,6 +140,13 @@ export const getComponents = (palette, shape, typography) => {
             borderWidth: 2,
           },
           "&.Mui-error.Mui-focused": { boxShadow: "none" },
+          "& input[type='number']": {
+            MozAppearance: "textfield",
+            "&::-webkit-outer-spin-button, &::-webkit-inner-spin-button": {
+              WebkitAppearance: "none",
+              margin: 0,
+            },
+          },
         },
       },
     },

@@ -989,6 +989,22 @@ export const CustomerEntryForm = ({
                   return next;
                 });
               }}
+              onBlur={() => {
+                const typedCity = String(addressDetails.city || "").trim().toLowerCase();
+                const matchedCity = locationCatalog.cities.find(
+                  (option) => String(option.cityName || "").trim().toLowerCase() === typedCity,
+                );
+                if (!matchedCity) return;
+                const location = locationSelectionFromOption(matchedCity);
+                setAddressDetails((current) => ({
+                  ...current,
+                  city: location.city,
+                  district: location.district || current.district,
+                  state: location.state || current.state,
+                  pincode: location.pincode || current.pincode,
+                  addressId: null,
+                }));
+              }}
             />
           </Box>
           <LineTextField
@@ -1289,12 +1305,12 @@ export const CustomerFormDialog = ({ open, onClose, onSaved, onCreateOrder }) =>
       </DialogActions>
     </Dialog>
     <Dialog open={discardConfirmOpen} onClose={() => setDiscardConfirmOpen(false)} maxWidth="xs" fullWidth>
-      <DialogTitle>Discard customer form?</DialogTitle>
+      <DialogTitle>Discard changes?</DialogTitle>
       <DialogContent>
-        <Typography color="text.secondary">Are you sure you want to discard?</Typography>
+        <Typography color="text.secondary">Are you sure you want to discard unsaved changes?</Typography>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={() => setDiscardConfirmOpen(false)}>Continue editing</Button>
+        <Button onClick={() => setDiscardConfirmOpen(false)}>Continue Editing</Button>
         <Button color="error" variant="contained" onClick={discard}>Discard</Button>
       </DialogActions>
     </Dialog>

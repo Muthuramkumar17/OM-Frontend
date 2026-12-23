@@ -964,17 +964,17 @@ export const Orders = ({ onNavigateNew }) => {
                         <col style={{ width: "9%" }} />
                         <col style={{ width: "16%" }} />
                         <col style={{ width: "15%" }} />
-                        <col style={{ width: "20%" }} />
+                        <col style={{ width: "22%" }} />
                         <col style={{ width: "23%" }} />
-                        <col style={{ width: "9%" }} />
                         <col style={{ width: "8%" }} />
+                        <col style={{ width: "7%" }} />
                       </>
                     ) : (
                       <>
                         <col style={{ width: "10%" }} />
                         <col style={{ width: "18%" }} />
-                        <col style={{ width: "17%" }} />
-                        <col style={{ width: "23%" }} />
+                        <col style={{ width: "16%" }} />
+                        <col style={{ width: "24%" }} />
                         <col style={{ width: "24%" }} />
                         <col style={{ width: "8%" }} />
                       </>
@@ -1087,7 +1087,7 @@ export const Orders = ({ onNavigateNew }) => {
                           </TableCell>
 
                           {/* 4. Scheduled Time & Date */}
-                          <TableCell>
+                          <TableCell sx={{ pr: { md: 3.5, lg: 4.5 } }}>
                             <Stack spacing={0.35} alignItems="flex-start">
                               <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap">
                                 <Typography
@@ -1135,7 +1135,7 @@ export const Orders = ({ onNavigateNew }) => {
                           </TableCell>
 
                           {/* 5. Product (Dropdown to inspect multi-product items) */}
-                          <TableCell onClick={(e) => e.stopPropagation()}>
+                          <TableCell sx={{ pl: { md: 3.5, lg: 4.5 } }} onClick={(e) => e.stopPropagation()}>
                             <Button
                               size="small"
                               variant="outlined"

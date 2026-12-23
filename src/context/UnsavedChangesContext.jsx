@@ -3,7 +3,7 @@ import { useBlocker } from "react-router-dom";
 import { ROUTES } from "../constants/routes.js";
 
 const UnsavedChangesContext = createContext(null);
-const UNSAVED_CHANGES_MESSAGE = "You have unsaved changes. Are you sure you want to leave this page?";
+const UNSAVED_CHANGES_MESSAGE = "Are you sure you want to discard unsaved changes?";
 
 export const UnsavedChangesProvider = ({ children }) => {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);

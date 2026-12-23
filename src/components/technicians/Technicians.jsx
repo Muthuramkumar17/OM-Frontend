@@ -169,12 +169,9 @@ export const Technicians = () => {
       throw new Error("Assign at least one skill to the technician.");
     }
     const response = await (editor?._id ? updateTechnician(editor._id, body) : createTechnician(body));
-    const temporaryPassword = response?.data?.temporaryPassword;
     notify({
       severity: "success",
-      message: temporaryPassword
-        ? `Technician saved. Login: ${body.email}. Temporary password: ${temporaryPassword}`
-        : COMMON.SUCCESS,
+      message: COMMON.SUCCESS,
     });
     setEditor(null);
     if (editor?._id) {

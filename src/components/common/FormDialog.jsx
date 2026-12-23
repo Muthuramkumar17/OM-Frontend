@@ -242,6 +242,8 @@ export const FormDialog = ({
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
+  const [formDirty, setFormDirty] = useState(false);
   const { setUnsavedChanges, clearDialogDirty } = useUnsavedChanges();
 
   const refs = useMemo(
@@ -268,6 +270,8 @@ export const FormDialog = ({
     setSubmitError("");
     setIsSubmitting(false);
     setIsCancelling(false);
+    setDiscardConfirmOpen(false);
+    setFormDirty(false);
   }, [open, fields, initialValues]);
 
   useEffect(() => {
@@ -329,6 +333,7 @@ export const FormDialog = ({
         ? formatTextField(name, value, field.preserveCase)
         : value;
     setUnsavedChanges(true);
+    setFormDirty(true);
     setValues((current) => ({
       ...current,
       [name]: normalizedValue,
@@ -356,10 +361,24 @@ export const FormDialog = ({
 
   const handleClose = () => {
     if (isSubmitting || isCancelling) return;
+    if (formDirty) {
+      setDiscardConfirmOpen(true);
+      return;
+    }
+    closeForm();
+  };
+
+  const closeForm = () => {
     setIsCancelling(true);
     setUnsavedChanges(false);
     clearDialogDirty();
     onClose();
+  };
+
+  const discardChanges = () => {
+    setDiscardConfirmOpen(false);
+    setFormDirty(false);
+    closeForm();
   };
 
   const handleImageChange = (field, event) => {
@@ -425,6 +444,7 @@ export const FormDialog = ({
   };
 
   return (
+    <>
     <Dialog open={open} onClose={handleClose} fullWidth maxWidth="sm">
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
@@ -586,6 +606,17 @@ export const FormDialog = ({
         </Button>
       </DialogActions>
     </Dialog>
+      <Dialog open={discardConfirmOpen} onClose={() => setDiscardConfirmOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Discard changes?</DialogTitle>
+        <DialogContent>
+          <Typography color="text.secondary">Are you sure you want to discard unsaved changes?</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDiscardConfirmOpen(false)}>Continue Editing</Button>
+          <Button color="error" variant="contained" onClick={discardChanges}>Discard</Button>
+        </DialogActions>
+      </Dialog>
+    </>
   );
 };
 

@@ -5,6 +5,7 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
+import Typography from "@mui/material/Typography";
 import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
@@ -65,6 +66,8 @@ const ProductPricingDialog = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
+  const [formDirty, setFormDirty] = useState(false);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -73,6 +76,8 @@ const ProductPricingDialog = ({
     setLoading(true);
     setError("");
     setFieldErrors({});
+    setFormDirty(false);
+    setDiscardConfirmOpen(false);
 
     const loadOptions = async () => {
       try {
@@ -133,12 +138,25 @@ const ProductPricingDialog = ({
       String(idOf(pricing)) !== String(currentPricingId)
   );
   const handleProductChange = (nextProductId) => {
+    setFormDirty(true);
     setProductId(nextProductId);
     setSelectedValues(getUnambiguousAttributeValues(
       optionsByProduct[nextProductId] || { attributes: [], variants: [] }
     ));
     setError("");
     setFieldErrors({});
+  };
+
+  const requestClose = () => {
+    if (saving) return;
+    if (formDirty) setDiscardConfirmOpen(true);
+    else onClose();
+  };
+
+  const discardChanges = () => {
+    setDiscardConfirmOpen(false);
+    setFormDirty(false);
+    onClose();
   };
 
   const handleSave = async () => {
@@ -191,7 +209,8 @@ const ProductPricingDialog = ({
   };
 
   return (
-    <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
+    <>
+    <Dialog open={open} onClose={requestClose} fullWidth maxWidth="sm">
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -226,6 +245,7 @@ const ProductPricingDialog = ({
                   label={attribute.attributeName}
                   value={selectedValues[idOf(attribute)] || ""}
                   onChange={(event) => {
+                    setFormDirty(true);
                     setFieldErrors((current) => {
                       const next = { ...current };
                       attributes.forEach((item) => delete next[idOf(item)]);
@@ -270,7 +290,7 @@ const ProductPricingDialog = ({
                 select
                 label="Tax"
                 value={taxId}
-                onChange={(event) => setTaxId(event.target.value)}
+                onChange={(event) => { setFormDirty(true); setTaxId(event.target.value); }}
                 disabled={loading || saving}
               >
                 <MenuItem value="">No tax</MenuItem>
@@ -287,6 +307,7 @@ const ProductPricingDialog = ({
                 label="Price"
                 value={price}
                 onChange={(event) => {
+                  setFormDirty(true);
                   setPrice(event.target.value);
                   setFieldErrors((current) => {
                     if (!current.price) return current;
@@ -305,12 +326,23 @@ const ProductPricingDialog = ({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button onClick={requestClose} disabled={saving}>Cancel</Button>
         <Button variant="contained" onClick={handleSave} disabled={loading || saving}>
           {saving ? "Saving..." : "Save"}
         </Button>
       </DialogActions>
     </Dialog>
+    <Dialog open={discardConfirmOpen} onClose={() => setDiscardConfirmOpen(false)} maxWidth="xs" fullWidth>
+      <DialogTitle>Discard changes?</DialogTitle>
+      <DialogContent>
+        <Typography color="text.secondary">Are you sure you want to discard unsaved changes?</Typography>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => setDiscardConfirmOpen(false)}>Continue Editing</Button>
+        <Button color="error" variant="contained" onClick={discardChanges}>Discard</Button>
+      </DialogActions>
+    </Dialog>
+    </>
   );
 };
 

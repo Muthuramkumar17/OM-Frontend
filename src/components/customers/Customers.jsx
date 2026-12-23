@@ -174,6 +174,7 @@ export const Customers = () => {
   /* dialog state */
   const [isNewCustomerOpen, setIsNewCustomerOpen] = useState(false);
   const [removeRow, setRemoveRow] = useState(null);
+  const [removeAddressRow, setRemoveAddressRow] = useState(null);
 
   /* address panel state */
   const [selected, setSelected] = useState(null);
@@ -1059,6 +1060,18 @@ export const Customers = () => {
       />
 
       {/* ── Address side panel ── */}
+      <ConfirmDialog
+        open={Boolean(removeAddressRow)}
+        title="Deactivate this address?"
+        body="This address will be deactivated and removed from the customer’s active addresses."
+        onClose={() => setRemoveAddressRow(null)}
+        onConfirm={async () => {
+          await removeAddress(removeAddressRow._id);
+          notify({ severity: "success", message: "Address deactivated successfully." });
+          setRemoveAddressRow(null);
+          loadAddresses(selected);
+        }}
+      />
       <SideDrawer
         anchor="right"
         open={Boolean(selected)}
@@ -1404,11 +1417,7 @@ export const Customers = () => {
                           size="small"
                           color="error"
                           disabled={Boolean(addressEditor)}
-                          onClick={() =>
-                            removeAddress(address._id).then(() =>
-                              loadAddresses(selected),
-                            )
-                          }
+                          onClick={() => setRemoveAddressRow(address)}
                         >
                           {COMMON.DELETE}
                         </Button>

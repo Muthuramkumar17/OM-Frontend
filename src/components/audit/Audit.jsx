@@ -10,6 +10,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import DialogContent from "@mui/material/DialogContent";
 import DialogActions from "@mui/material/DialogActions";
 import TextField from "@mui/material/TextField";
+import MenuItem from "@mui/material/MenuItem";
 import Typography from "@mui/material/Typography";
 import Stack from "@mui/material/Stack";
 import Divider from "@mui/material/Divider";
@@ -109,6 +110,7 @@ const Audit = () => {
         <TextField
           size="small"
           label={AUDIT.ACTION}
+          select
           value={action}
           sx={{ flex: "1 1 190px", minWidth: 180 }}
           onChange={(e) => setAction(e.target.value)}
@@ -119,7 +121,12 @@ const Audit = () => {
               </InputAdornment>
             ),
           }}
-        />
+        >
+          <MenuItem value="">All actions</MenuItem>
+          <MenuItem value="CREATE">Create</MenuItem>
+          <MenuItem value="UPDATE">Update</MenuItem>
+          <MenuItem value="DELETE">Deactivate</MenuItem>
+        </TextField>
         <TextField
           size="small"
           label={AUDIT.USER}

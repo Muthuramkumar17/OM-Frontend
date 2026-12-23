@@ -25,6 +25,8 @@ import Tooltip from "@mui/material/Tooltip";
 import {
   getOrder,
   getOrderInvoice,
+  generateOrderInvoice,
+  listInvoices,
   listOrders,
 } from "../services/api.js";
 import { useNotifier } from "../context/NotifierContext.jsx";
@@ -41,7 +43,6 @@ export const Invoices = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [paymentFilter, setPaymentFilter] = useState("");
   const [productFilter, setProductFilter] = useState("");
   const [customerFilter, setCustomerFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
@@ -51,21 +52,34 @@ export const Invoices = () => {
   const loadInvoices = async () => {
     setLoading(true);
     try {
-      const res = await listOrders({ limit: 100 });
-      const paidOrders = (res.data || res.items || []).filter(
+      const [ordersResponse, invoicesResponse] = await Promise.all([
+        listOrders({ limit: 100 }),
+        listInvoices({ limit: 500 }),
+      ]);
+      const paidOrders = (ordersResponse.data || ordersResponse.items || []).filter(
         (order) => String(order.paymentStatus || "").toUpperCase() === "PAID",
       );
-      const invoiceRows = await Promise.all(
-        paidOrders.map(async (order) => {
-          try {
-            const invoiceResponse = await getOrderInvoice(order._id, { includePayments: false });
-            const invoice = invoiceResponse?.data?.invoice;
-            return invoice?.invoiceNumber ? { ...order, invoiceNumber: invoice.invoiceNumber, invoice } : null;
-          } catch {
-            return null;
-          }
-        }),
+      const invoices = invoicesResponse.data || invoicesResponse.items || [];
+      const ordersById = new Map(paidOrders.map((order) => [String(order._id), order]));
+      const invoicesByOrderId = new Map(
+        invoices.map((invoice) => [String(invoice.orderId?._id || invoice.orderId), invoice]),
       );
+      await Promise.all(paidOrders.map(async (order) => {
+        if (invoicesByOrderId.has(String(order._id))) return;
+        try {
+          const generated = await generateOrderInvoice(order._id, order);
+          const invoice = generated?.data?.invoice;
+          if (invoice?.invoiceNumber) invoicesByOrderId.set(String(order._id), invoice);
+        } catch {
+          // The backend remains the source of truth and rejects any order that is not paid.
+        }
+      }));
+      const invoiceRows = [...invoicesByOrderId.values()].map((invoice) => {
+        const order = ordersById.get(String(invoice.orderId?._id || invoice.orderId));
+        return order && invoice.invoiceNumber
+          ? { ...order, invoiceNumber: invoice.invoiceNumber, invoice }
+          : null;
+      });
       setOrders(invoiceRows.filter(Boolean));
     } catch (e) {
       notify(e?.message || "Failed to load invoices.", "error");
@@ -114,8 +128,6 @@ export const Invoices = () => {
     const isPaid = String(order.paymentStatus || "").toUpperCase() === "PAID";
     if (!isPaid) return false;
 
-    if (paymentFilter === "PAID" && !isPaid) return false;
-    if (paymentFilter === "UNPAID" && isPaid) return false;
     if (productFilter && !products.includes(productFilter)) return false;
     if (customerFilter && customerId !== customerFilter) return false;
 
@@ -139,11 +151,10 @@ export const Invoices = () => {
     ].some((value) => String(value || "").toLowerCase().includes(term));
   });
   const hasActiveFilters = Boolean(
-    search || paymentFilter || productFilter || customerFilter || dateFilter,
+    search || productFilter || customerFilter || dateFilter,
   );
   const clearFilters = () => {
     setSearch("");
-    setPaymentFilter("");
     setProductFilter("");
     setCustomerFilter("");
     setDateFilter("");
@@ -240,17 +251,6 @@ export const Invoices = () => {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <TextField
-          select
-          size="small"
-          label="Payment status"
-          value={paymentFilter}
-          onChange={(event) => setPaymentFilter(event.target.value)}
-        >
-          <MenuItem value="">All</MenuItem>
-          <MenuItem value="PAID">Paid</MenuItem>
-          <MenuItem value="UNPAID">Unpaid</MenuItem>
-        </TextField>
         <TextField
           select
           size="small"

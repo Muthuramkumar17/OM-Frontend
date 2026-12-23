@@ -731,9 +731,16 @@ export default function OrderDetailsDrawer({
         const hasSiteVisitFlow = resolvedOrder?.workflow?.flow === "SITE_VISIT";
         const hasSavedQuote = Boolean(resolvedOrder?.workflow?.siteVisitQuote?.approved);
         if (targetOrderId && canReadInvoices && (!hasSiteVisitFlow || hasSavedQuote)) {
-          const invoiceRes = await getOrderInvoice(targetOrderId, {
+          let invoiceRes = await getOrderInvoice(targetOrderId, {
             includePayments: canReadPayments,
           }).catch(() => null);
+          const paymentStatus = String(resolvedOrder?.paymentStatus || "").toUpperCase();
+          if (active && paymentStatus === "PAID" && !invoiceRes?.data?.invoice) {
+            const generated = await generateOrderInvoice(targetOrderId, resolvedOrder).catch(() => null);
+            if (generated?.data?.invoice) {
+              invoiceRes = generated;
+            }
+          }
           if (active && invoiceRes?.data) setInvoiceBundle(invoiceRes.data);
         }
       })
@@ -1235,7 +1242,7 @@ export default function OrderDetailsDrawer({
         );
         if (refreshedOrder.status) setSelectedStatus(refreshedOrder.status);
         const paymentStatus = String(refreshedOrder.paymentStatus || "").toUpperCase();
-        if (paymentStatus === "PAID" && canWriteInvoices) {
+        if (paymentStatus === "PAID") {
           try {
             await generateOrderInvoice(targetOrderId, refreshedOrder);
           } catch (error) {

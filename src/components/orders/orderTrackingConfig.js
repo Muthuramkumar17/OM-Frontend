@@ -20,6 +20,9 @@ import VerifiedOutlined from "@mui/icons-material/VerifiedOutlined";
 
 import { resolveApiAssetUrl } from "../../services/api.js";
 import { formatSlotTime } from "../../utils/format.js";
+import hangerImage from "../../assets/products/Hanger.webp";
+import mosquitoNetImage from "../../assets/products/Mosquito_Net.webp";
+import shoeRackImage from "../../assets/products/Shoe_Rack.webp";
 
 export const ORDER_DURATION_MINUTES = 120;
 
@@ -80,13 +83,13 @@ export const getProductVisual = (productName = "", theme = null, imageUrl = null
   const info = theme?.palette?.info?.main || "#0277bd";
 
   if (lower.includes("hanger")) {
-    return { image: uploadedImage, fallbackImage: null, Icon: Inventory2Outlined, accent: primary, bg: "rgba(14,138,126, 0.1)" };
+    return { image: uploadedImage || hangerImage, fallbackImage: hangerImage, Icon: Inventory2Outlined, accent: primary, bg: "rgba(14,138,126, 0.1)" };
   }
   if (lower.includes("shoe")) {
-    return { image: uploadedImage, fallbackImage: null, Icon: Inventory2Outlined, accent: secondary, bg: "rgba(255, 152, 0, 0.12)" };
+    return { image: uploadedImage || shoeRackImage, fallbackImage: shoeRackImage, Icon: Inventory2Outlined, accent: secondary, bg: "rgba(255, 152, 0, 0.12)" };
   }
   if (lower.includes("mosquito")) {
-    return { image: uploadedImage, fallbackImage: null, Icon: HandymanOutlined, accent: info, bg: "rgba(2, 119, 189, 0.1)" };
+    return { image: uploadedImage || mosquitoNetImage, fallbackImage: mosquitoNetImage, Icon: HandymanOutlined, accent: info, bg: "rgba(2, 119, 189, 0.1)" };
   }
   if (lower.includes("clean")) {
     return { image: uploadedImage, fallbackImage: null, Icon: CleaningServicesOutlined, accent: primary, bg: "rgba(14,138,126, 0.1)" };

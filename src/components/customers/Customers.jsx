@@ -620,7 +620,7 @@ export const Customers = () => {
               startIcon={<PersonAddAlt1Outlined />}
               onClick={() => setIsNewCustomerOpen(true)}
             >
-              + New Customer
+              New Customer
             </Button>
           ) : null}
       />

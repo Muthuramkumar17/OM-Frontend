@@ -376,18 +376,29 @@ const FulfillmentGroupCard = ({
   );
   const assignmentStage = Boolean(workflow?.isTechnicianAssignmentStage);
   const technicianAllocationStage = assignmentStage || (canAssignTechnician && !currentTechnicianId);
-  const currentStatusLabel =
-    orderStatuses.find((status) => status.code === currentStatus)?.flowLabels?.[isSiteVisit ? "SITE_VISIT" : "ORDER"] ||
-    orderStatuses.find((status) => status.code === currentStatus)?.label ||
+  const configuredStatus = orderStatuses.find((status) => status.code === currentStatus);
+  const configuredStatusLabel =
+    configuredStatus?.flowLabels?.[isSiteVisit ? "SITE_VISIT" : "ORDER"] ||
+    configuredStatus?.label ||
     humanize(currentStatus);
+  const hasSavedSiteVisitQuote = Boolean(workflow?.siteVisitQuote?.approved);
+  const visitScheduledLabel = orderStatuses.find((status) =>
+    /visit.*scheduled|scheduled.*visit/i.test(`${status.code || ""} ${status.label || ""}`),
+  )?.flowLabels?.SITE_VISIT || "Visit Scheduled";
+  const currentStatusLabel =
+    isSiteVisit && !hasSavedSiteVisitQuote && /quote/i.test(`${currentStatus} ${configuredStatusLabel}`)
+      ? visitScheduledLabel
+      : configuredStatusLabel;
   const isOnHold = /hold/i.test(`${currentStatus} ${currentStatusLabel}`);
   const statusIsCancelled = (status) => /cancel/i.test(`${status?.code || ""} ${status?.label || ""}`);
   const statusIsConfirm = (status) => /confirm/i.test(`${status?.code || ""} ${status?.label || ""}`);
+  const statusIsCompleted = (status) => /completed|done/i.test(`${status?.code || ""} ${status?.label || ""}`);
+  const statusIsInProgress = /in[_ -]?progress/i.test(`${currentStatus} ${currentStatusLabel}`);
   const selectableStatuses = technicianAllocationStage
-    ? visibleStatuses.filter((status) => statusIsCancelled(status))
+    ? [{ code: "ASSIGN_TECHNICIAN", label: "Assign" }, ...visibleStatuses.filter((status) => statusIsCancelled(status))]
     : isOnHold
     ? visibleStatuses.filter((status) => statusIsConfirm(status) || statusIsCancelled(status))
-    : visibleStatuses;
+    : visibleStatuses.filter((status) => !statusIsCompleted(status) || statusIsInProgress);
   useEffect(() => {
     if (!canAssignTechnician) setReassignOpen(false);
   }, [canAssignTechnician]);
@@ -463,15 +474,6 @@ const FulfillmentGroupCard = ({
                 </MenuItem>
               ))}
             </TextField>
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={async () => { await onAssign(group.key || group.type, selectedTechnicianId, group.type); setReassignOpen(false); }}
-              disabled={!canAssignTechnician || !selectedTechnicianId || assigning || statusUpdating || selectedTechnicianId === currentTechnicianId}
-              sx={{ minWidth: 112, borderRadius: "8px", textTransform: "none", fontWeight: 700, py: 0.95 }}
-            >
-              {assigning ? currentTechnicianId ? "Saving..." : "Assigning..." : currentTechnicianId ? "Reassign" : "Assign"}
-            </Button>
           </Stack>
           </> : currentTechnicianId ? (
             <Box sx={{ p: 1.25, borderRadius: "10px", bgcolor: "background.paper", border: `1px solid ${theme.palette.divider}` }}>
@@ -528,17 +530,20 @@ const FulfillmentGroupCard = ({
             <Button
               size="small"
               variant="outlined"
-              onClick={() => onStatusUpdate(
-                group.key || group.type,
-                selectedStatus,
-                group.type,
-                cancelReason,
-                selectedStatusIsCancellation,
-              )}
-              disabled={!selectedStatus || selectedStatus === currentStatus || statusUpdating || assigning}
+              onClick={async () => {
+                if (selectedStatus === "ASSIGN_TECHNICIAN") {
+                  if (!selectedTechnicianId) return;
+                  await onAssign(group.key || group.type, selectedTechnicianId, group.type);
+                  setSelectedStatus(currentStatus);
+                  setReassignOpen(false);
+                  return;
+                }
+                await onStatusUpdate(group.key || group.type, selectedStatus, group.type, cancelReason, selectedStatusIsCancellation);
+              }}
+              disabled={!selectedStatus || (selectedStatus === "ASSIGN_TECHNICIAN" && !selectedTechnicianId) || (selectedStatus !== "ASSIGN_TECHNICIAN" && selectedStatus === currentStatus) || statusUpdating || assigning}
               sx={{ minWidth: 112, borderRadius: "8px", textTransform: "none", fontWeight: 700, py: 0.95 }}
             >
-              {statusUpdating ? "Updating..." : "Update"}
+              {assigning ? "Assigning..." : statusUpdating ? "Updating..." : "Update"}
             </Button>
           </Stack>
           {selectedStatusIsCancellation ? (
@@ -967,11 +972,16 @@ export default function OrderDetailsDrawer({
   const workflowActions = backendWorkflow?.allowedActions || null;
   const trackingStatus = backendWorkflow?.currentStatus || "";
   const backendPaymentDisplayStatus = backendWorkflow?.payment?.displayStatus || "";
-  const displayStatus = backendPaymentDisplayStatus === "REFUND PENDING"
+  const rawDisplayStatus = backendPaymentDisplayStatus === "REFUND PENDING"
     ? "REFUND_PENDING"
     : backendPaymentDisplayStatus === "REFUNDED"
       ? "REFUND_COMPLETED"
       : backendWorkflow?.displayStatus?.code || trackingStatus;
+  const quotePending = hasSiteVisitFlow && !backendWorkflow?.siteVisitQuote?.approved && /quote/i.test(String(rawDisplayStatus));
+  const visitScheduledStatus = orderStatuses.find((status) =>
+    /visit.*scheduled|scheduled.*visit/i.test(`${status.code || ""} ${status.label || ""}`),
+  )?.code || "VISIT_SCHEDULED";
+  const displayStatus = quotePending ? visitScheduledStatus : rawDisplayStatus;
   const persistedOrderIsTerminal = Boolean(backendWorkflow?.isTerminal);
   const statusMeta = getStatusThemeMeta(
     theme,
@@ -1137,9 +1147,11 @@ export default function OrderDetailsDrawer({
     /confirm/i.test(`${status?.code || ""} ${status?.label || ""}`);
   const nextStatusOptions = isOnHoldStatus
     ? visibleStatuses.filter((status) => isConfirmOrderStatus(status) || isCancellationStatus(status))
-    : visibleStatuses.filter((status, index, statuses) =>
-        isCancellationStatus(status) || index === statuses.findIndex((candidate) => !isCancellationStatus(candidate)),
-      );
+    : visibleStatuses.filter((status, index, statuses) => {
+        const isCompleted = /completed|done/i.test(`${status?.code || ""} ${status?.label || ""}`);
+        const isInProgress = /in[_ -]?progress/i.test(`${currentWorkflowStatus} ${backendWorkflow?.currentStep?.label || ""}`);
+        return isCancellationStatus(status) || (!isCompleted && index === statuses.findIndex((candidate) => !isCancellationStatus(candidate))) || (isCompleted && isInProgress);
+      });
   const currentWorkflowStatusLabel =
     (/completed|done/i.test(`${currentWorkflowStatus} ${backendWorkflow?.currentStep?.label || ""}`) ? "Done" : null) ||
     backendWorkflow?.currentStep?.label ||

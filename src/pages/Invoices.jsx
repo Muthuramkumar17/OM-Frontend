@@ -52,7 +52,21 @@ export const Invoices = () => {
     setLoading(true);
     try {
       const res = await listOrders({ limit: 100 });
-      setOrders(res.data || res.items || []);
+      const paidOrders = (res.data || res.items || []).filter(
+        (order) => String(order.paymentStatus || "").toUpperCase() === "PAID",
+      );
+      const invoiceRows = await Promise.all(
+        paidOrders.map(async (order) => {
+          try {
+            const invoiceResponse = await getOrderInvoice(order._id, { includePayments: false });
+            const invoice = invoiceResponse?.data?.invoice;
+            return invoice?.invoiceNumber ? { ...order, invoiceNumber: invoice.invoiceNumber, invoice } : null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      setOrders(invoiceRows.filter(Boolean));
     } catch (e) {
       notify(e?.message || "Failed to load invoices.", "error");
     } finally {
@@ -115,9 +129,7 @@ export const Invoices = () => {
 
     const term = search.trim().toLowerCase();
     if (!term) return true;
-    const invoiceNumber =
-      order.invoiceNumber ||
-      `INV-${order.orderNumber?.replace("ORD-", "") || order._id.slice(-6)}`;
+    const invoiceNumber = order.invoiceNumber || "";
     return [
       invoiceNumber,
       order.orderNumber,
@@ -177,7 +189,7 @@ export const Invoices = () => {
 
   const columns = [
     { key: "serial", label: "S.No", render: (_, __, index) => index + 1, width: 80 },
-    { key: "invoiceNo", label: "Invoice No.", render: (row) => row.invoiceNumber || `INV-${row.orderNumber?.replace("ORD-", "") || row._id.slice(-6)}` },
+    { key: "invoiceNo", label: "Invoice No.", render: (row) => row.invoiceNumber || "-" },
     { key: "orderNumber", label: "Order Ref", render: (row) => row.orderNumber || "-" },
     { key: "customer", label: "Customer", render: (row) => row.customerId?.fullName || row.customer?.fullName || "-" },
     {

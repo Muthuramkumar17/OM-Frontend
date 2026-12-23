@@ -314,6 +314,7 @@ export const getOrderInvoice = async (id, { includePayments = true } = {}) => {
     },
   };
 };
+export const listInvoices = (params = {}) => get("/invoices", { params });
 export const getInvoiceConfiguration = () =>
   cachedGet("invoice-configuration", () => get("/invoice-configuration"));
 export const updateInvoiceConfiguration = (payload) =>

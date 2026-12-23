@@ -199,7 +199,23 @@ const Masters = ({ resourceKeyProp }) => {
   ];
 
   const handleSave = async (body) => {
-    const payload = config.attributeName ? { ...body, attributeId: resolvedAttributeId } : body;
+    const hasAutoSequence = config.fields.some(
+      (field) => field.name === "displayOrder" && field.autoSequence,
+    );
+    const nextDisplayOrder = hasAutoSequence
+      ? Math.max(
+          0,
+          ...tableRows.map((row) => Number(row.displayOrder || 0)),
+        ) + 1
+      : null;
+    const payload = {
+      ...(config.attributeName
+        ? { ...body, attributeId: resolvedAttributeId }
+        : body),
+      ...(!editor?._id && hasAutoSequence
+        ? { displayOrder: nextDisplayOrder }
+        : {}),
+    };
     if (editor?._id) await updateMaster(config.endpoint, editor._id, payload);
     else await createMaster(config.endpoint, payload);
     notify({ severity: "success", message: COMMON.SUCCESS });
@@ -373,6 +389,7 @@ const Masters = ({ resourceKeyProp }) => {
           open={Boolean(editor)}
           title={editor?._id ? COMMON.EDIT : config.title}
           initialValues={editor}
+          existingRows={tableRows}
           onClose={() => setEditor(null)}
           onSubmit={handleSave}
         />

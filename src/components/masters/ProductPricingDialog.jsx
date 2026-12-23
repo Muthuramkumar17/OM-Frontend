@@ -307,7 +307,7 @@ const ProductPricingDialog = ({
       <DialogActions>
         <Button onClick={onClose} disabled={saving}>Cancel</Button>
         <Button variant="contained" onClick={handleSave} disabled={loading || saving}>
-          Save
+          {saving ? "Saving..." : "Save"}
         </Button>
       </DialogActions>
     </Dialog>

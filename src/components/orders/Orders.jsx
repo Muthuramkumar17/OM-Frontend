@@ -63,7 +63,7 @@ import {
   listOrderStatuses,
 } from "../../services/api.js";
 import { ErrorBanner, PageStack } from "../../theme/styles/common.styles.js";
-import { formatCurrency, todayIstDate } from "../../utils/format.js";
+import { formatCurrency, formatTextField, todayIstDate } from "../../utils/format.js";
 import ConfirmDialog from "../common/ConfirmDialog.jsx";
 import EmptyState from "../common/EmptyState.jsx";
 
@@ -101,6 +101,20 @@ const getDisplayedOrderTotal = (order) => {
   return Math.max(0, total - draftDiscount);
 };
 
+const hasSiteVisitQuotation = (order) => {
+  const quotedAmount = Number(
+    order?.siteVisitReport?.quotedAmount ??
+      order?.workflow?.siteVisitQuote?.quotedAmount ??
+      0,
+  );
+  return Number.isFinite(quotedAmount) && quotedAmount > 0;
+};
+
+const getVisitScheduledStatusCode = (orderStatuses) =>
+  orderStatuses.find((status) =>
+    /visit.*scheduled|scheduled.*visit/i.test(`${status.code || ""} ${status.label || ""}`),
+  )?.code || "VISIT_SCHEDULED";
+
 /** Retryable error strip. */
 const ErrorPanel = ({ error, onRetry }) => (
   <ErrorBanner elevation={0}>
@@ -114,14 +128,18 @@ const OrderStatusCell = ({ order, orderStatuses = [] }) => {
   const theme = useTheme();
   const persistedStatus = String(order?.status || "").toUpperCase();
   const refundDisplayStatus = order?.paymentDisplayStatus || "";
-  const status = ["CANCELLED", "CANCELED"].includes(persistedStatus)
+  const rawStatus = ["CANCELLED", "CANCELED"].includes(persistedStatus)
     ? refundDisplayStatus === "REFUND PENDING" ? "REFUND_PENDING" : refundDisplayStatus === "REFUNDED" ? "REFUND_COMPLETED" : "CANCELLED"
     : order?.workflow?.displayStatus?.code || order?.workflow?.currentStatus;
+  const isSiteVisit = order?.requiresSiteVisit || order?.workflow?.flow === "SITE_VISIT";
+  const status = isSiteVisit && !hasSiteVisitQuotation(order) && /quote/i.test(String(rawStatus || ""))
+    ? getVisitScheduledStatusCode(orderStatuses)
+    : rawStatus;
   const statusMeta = getStatusThemeMeta(theme, status, orderStatuses);
   const StatusIcon = statusMeta.Icon;
   return (
-    <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
-      <StatusIcon sx={{ fontSize: 17, color: statusMeta.color, flexShrink: 0 }} />
+    <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="nowrap" useFlexGap sx={{ minHeight: 24, width: "fit-content", maxWidth: "100%" }}>
+      <StatusIcon sx={{ fontSize: 17, color: statusMeta.color, flexShrink: 0, display: "block" }} />
       <Chip
         label={statusMeta.label}
         size="small"
@@ -309,9 +327,12 @@ export const Orders = ({ onNavigateNew }) => {
 
       const persistedStatus = String(row.status || "").toUpperCase();
       const refundDisplayStatus = row.paymentDisplayStatus || "";
-      const status = ["CANCELLED", "CANCELED"].includes(persistedStatus)
+      const rawStatus = ["CANCELLED", "CANCELED"].includes(persistedStatus)
         ? refundDisplayStatus === "REFUND PENDING" ? "REFUND_PENDING" : refundDisplayStatus === "REFUNDED" ? "REFUND_COMPLETED" : "CANCELLED"
         : row.workflow?.displayStatus?.code || row.workflow?.currentStatus || "";
+      const displayStatus = row.requiresSiteVisit && !hasSiteVisitQuotation(row) && /quote/i.test(String(rawStatus))
+        ? getVisitScheduledStatusCode(orderStatuses)
+        : rawStatus;
       const isDelayed =
         scheduledDate &&
         !row.workflow?.isTerminal &&
@@ -325,12 +346,12 @@ export const Orders = ({ onNavigateNew }) => {
         _totalQty: totalQty,
         _scheduledDate: scheduledDate,
         _scheduledTime: scheduledTime,
-        _status: status,
+        _status: displayStatus,
         _workflowGroup: row.workflow?.workflowGroup || "",
         _isDelayed: Boolean(isDelayed),
       };
     });
-  }, [data, lookups]);
+  }, [data, lookups, orderStatuses]);
 
   const tabCounts = useMemo(() => {
     const counts = { ALL: normalizedOrders.length };
@@ -924,8 +945,41 @@ export const Orders = ({ onNavigateNew }) => {
                 bgcolor: "background.paper",
               }}
             >
-              <TableContainer>
-                <Table sx={{ minWidth: canReadPayments ? 960 : 840 }}>
+              <TableContainer sx={{ overflowX: "auto" }}>
+                <Table
+                  sx={{
+                    width: "100%",
+                    minWidth: canReadPayments ? 960 : 840,
+                    tableLayout: "fixed",
+                    "& th, & td": {
+                      px: 2.5,
+                      verticalAlign: "middle",
+                      whiteSpace: "nowrap",
+                    },
+                  }}
+                >
+                  <colgroup>
+                    {canReadPayments ? (
+                      <>
+                        <col style={{ width: "9%" }} />
+                        <col style={{ width: "16%" }} />
+                        <col style={{ width: "15%" }} />
+                        <col style={{ width: "20%" }} />
+                        <col style={{ width: "23%" }} />
+                        <col style={{ width: "9%" }} />
+                        <col style={{ width: "8%" }} />
+                      </>
+                    ) : (
+                      <>
+                        <col style={{ width: "10%" }} />
+                        <col style={{ width: "18%" }} />
+                        <col style={{ width: "17%" }} />
+                        <col style={{ width: "23%" }} />
+                        <col style={{ width: "24%" }} />
+                        <col style={{ width: "8%" }} />
+                      </>
+                    )}
+                  </colgroup>
                   <TableHead>
                     <TableRow
                       sx={{
@@ -990,9 +1044,10 @@ export const Orders = ({ onNavigateNew }) => {
                               color: "primary.main",
                             },
                             "& td": {
-                              py: 1.6,
+                              py: 1.25,
                               borderBottom: `1px solid ${theme.palette.divider}`,
                               fontSize: "0.84rem",
+                              verticalAlign: "middle",
                             },
                           }}
                         >
@@ -1027,13 +1082,13 @@ export const Orders = ({ onNavigateNew }) => {
                           </TableCell>
 
                           {/* 3. Current status wording */}
-                          <TableCell sx={{ minWidth: 140 }}>
+                          <TableCell sx={{ minWidth: 140, whiteSpace: "nowrap" }}>
                             <OrderStatusCell order={row} orderStatuses={orderStatuses} />
                           </TableCell>
 
                           {/* 4. Scheduled Time & Date */}
                           <TableCell>
-                            <Stack spacing={0.35}>
+                            <Stack spacing={0.35} alignItems="flex-start">
                               <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap">
                                 <Typography
                                   variant="body2"
@@ -1100,6 +1155,7 @@ export const Orders = ({ onNavigateNew }) => {
                               sx={{
                                 textTransform: "none",
                                 borderRadius: "10px",
+                                maxWidth: "100%",
                                 px: 1.1,
                                 py: 0.55,
                                 borderColor: isProductMenuOpen ? "primary.main" : theme.palette.divider,
@@ -1448,7 +1504,13 @@ export const Orders = ({ onNavigateNew }) => {
         confirmLabel={cancellingOrder ? "Cancelling..." : ORDERS.CANCEL}
         isBusy={cancellingOrder}
       >
-        <TextField label={ORDERS.CANCEL_REASON} value={reason} onChange={(event) => setReason(event.target.value)} />
+        <TextField
+          label={ORDERS.CANCEL_REASON}
+          value={reason}
+          onChange={(event) =>
+            setReason(formatTextField("cancelReason", event.target.value))
+          }
+        />
       </ConfirmDialog>
     </PageStack>
   );

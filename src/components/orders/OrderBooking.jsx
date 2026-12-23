@@ -305,6 +305,7 @@ export const OrderBooking = ({ onOrderCompleted, onCancel, initialSchedule = nul
       );
       if (found) selectExistingCustomer(found);
     }
+    if (location.state?.startStep === 1) setActiveStep(1);
     const prefillSchedule = location.state?.prefillSchedule || initialSchedule;
     const serviceDate = prefillSchedule?.serviceDate || location.state?.serviceDate;
     const serviceTime = prefillSchedule?.serviceTime || location.state?.startTime;
@@ -487,7 +488,14 @@ export const OrderBooking = ({ onOrderCompleted, onCancel, initialSchedule = nul
 
   // Step 1 Validation & Proceed
   const handleProceedToStep2 = () => {
-    const errors = validateCustomerEntry(customerDetails, addressDetails);
+    const validationCustomers = customers.filter(
+      (customer) => idOf(customer) !== customerDetails.customerId,
+    );
+    const errors = validateCustomerEntry(
+      customerDetails,
+      addressDetails,
+      validationCustomers,
+    );
 
     if (Object.keys(errors).length > 0) {
       setStep1Errors(errors);
@@ -1248,6 +1256,9 @@ export const OrderBooking = ({ onOrderCompleted, onCancel, initialSchedule = nul
             customerSavedAddresses={customerSavedAddresses}
             matchedCustomers={matchedCustomers}
             customerSuggestionAnchor={customerSuggestionAnchor}
+            existingCustomers={customers.filter(
+              (customer) => idOf(customer) !== customerDetails.customerId,
+            )}
             onSelectCustomer={selectExistingCustomer}
             onClearCustomer={handleClearCustomer}
           />

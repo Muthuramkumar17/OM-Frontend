@@ -20,6 +20,7 @@ import {
 } from "../../services/api.js";
 import { useApi } from "../../hooks/useApi.js";
 import { usePermission } from "../../hooks/usePermission.js";
+import { formatTextField } from "../../utils/format.js";
 import { PERMISSION_MODULE } from "../../constants/permissions.js";
 import { useNotifier } from "../../context/NotifierContext.jsx";
 import { formatDateTime, humanize, todayIstDate } from "../../utils/format.js";
@@ -161,7 +162,13 @@ const useVisitActions = (reload) => {
           setCancelRow(null);
         }}
       >
-        <TextField label={VISITS.REASON} value={reason} onChange={(event) => setReason(event.target.value)} />
+        <TextField
+          label={VISITS.REASON}
+          value={reason}
+          onChange={(event) =>
+            setReason(formatTextField("reason", event.target.value))
+          }
+        />
       </ConfirmDialog>
       <FormDialog
         open={Boolean(techRow)}

@@ -449,25 +449,33 @@ export const ReviewStep = ({
                   <Box
                     sx={{
                       gridColumn: "1 / -1",
+                      justifySelf: "start",
+                      width: { xs: "100%", sm: "fit-content" },
                       display: "flex",
-                      alignItems: "baseline",
-                      justifyContent: "flex-start",
-                      gap: 1.5,
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 2,
+                      mt: 0.5,
+                      p: 1.25,
+                      border: "1px solid",
+                      borderColor: "divider",
+                      borderRadius: 2,
+                      bgcolor: "action.hover",
                     }}
                   >
-                    <Box>
-                      <Typography variant="body2" fontWeight={700}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, whiteSpace: "nowrap" }}>
+                      <Typography variant="body2" fontWeight={500} color="text.secondary">
                         Discount amount
                       </Typography>
-                      <Typography variant="h6" fontWeight={800} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>
+                      <Typography variant="body1" fontWeight={600} color="text.primary" sx={{ fontVariantNumeric: "tabular-nums" }}>
                         {formatCurrency(discountAmount)}
                       </Typography>
                     </Box>
-                    <Box>
-                      <Typography variant="body2" fontWeight={700}>
-                        {Number(discountAmount) > 0 ? "Total after discount" : "Total payable"}
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, whiteSpace: "nowrap" }}>
+                      <Typography variant="body2" fontWeight={500} color="text.secondary">
+                        Total payable
                       </Typography>
-                      <Typography variant="h6" fontWeight={800} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>
+                      <Typography variant="body1" fontWeight={600} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>
                         {formatCurrency(payableTotal)}
                       </Typography>
                     </Box>

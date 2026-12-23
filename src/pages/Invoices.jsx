@@ -98,6 +98,7 @@ export const Invoices = () => {
       .map((item) => item.productId?.productName || item.productId?.name || item.productName)
       .filter(Boolean);
     const isPaid = String(order.paymentStatus || "").toUpperCase() === "PAID";
+    if (!isPaid) return false;
 
     if (paymentFilter === "PAID" && !isPaid) return false;
     if (paymentFilter === "UNPAID" && isPaid) return false;
@@ -137,6 +138,10 @@ export const Invoices = () => {
   };
 
   const handleOpenPreview = async (order) => {
+    if (String(order?.paymentStatus || "").toUpperCase() !== "PAID") {
+      notify("Invoice preview is available only for paid orders.", "warning");
+      return;
+    }
     try {
       const [orderRes, invoiceRes] = await Promise.all([
         getOrder(order._id),
@@ -149,7 +154,6 @@ export const Invoices = () => {
       } else {
         invoice = invoiceRes?.data?.invoice || null;
       }
-
       setSelectedInvoice({
         order: detailedOrder,
         invoice,

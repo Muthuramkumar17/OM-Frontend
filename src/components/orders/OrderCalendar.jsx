@@ -1143,6 +1143,7 @@ export const OrderCalendar = () => {
                           borderRight: 1,
                           borderColor: "divider",
                           minWidth: 0,
+                            position: "relative",
                           p: 0.75,
                           cursor: "default",
                           bgcolor: day.isSelected ? "rgba(14,138,126,0.02)" : "transparent",
@@ -1153,6 +1154,12 @@ export const OrderCalendar = () => {
                       >
                         {hourVisits.map((visit) => {
                           const statusCfg = getStatusConfig(theme, visit.workflow);
+                          const parsedDurationMinutes = visit.scheduledStart && visit.scheduledEnd
+                            ? (Date.parse(visit.scheduledEnd) - Date.parse(visit.scheduledStart)) / 60000
+                            : NaN;
+                          const durationMinutes = Number.isFinite(parsedDurationMinutes)
+                            ? Math.max(60, parsedDurationMinutes)
+                            : 60;
                           return (
                             <Box
                               key={visit._id}
@@ -1162,16 +1169,22 @@ export const OrderCalendar = () => {
                               }}
                               onDoubleClick={(e) => e.stopPropagation()}
                               sx={{
-                                width: "100%",
+                                width: "auto",
                                 minWidth: 0,
+                                height: `calc(${durationMinutes / 60} * 100% - 12px)`,
                                 boxSizing: "border-box",
                                 p: 1,
-                                mb: 0.5,
+                                margin: 0,
+                                position: "absolute",
+                                top: 6,
+                                left: 6,
+                                right: 6,
                                 borderRadius: "8px",
                                 bgcolor: statusCfg.bg,
                                 border: 1,
                                 borderColor: statusCfg.border,
                                 cursor: "pointer",
+                                zIndex: 2,
                                 transition: "transform 150ms ease",
                                 "&:hover": {
                                   transform: "translateY(-2px)",

@@ -20,6 +20,7 @@ import Typography from "@mui/material/Typography";
 import Paper from "@mui/material/Paper";
 import { alpha, useTheme } from "@mui/material/styles";
 import Close from "@mui/icons-material/Close";
+import ArrowDropDown from "@mui/icons-material/ArrowDropDown";
 import PersonOutline from "@mui/icons-material/PersonOutline";
 import PersonAddAlt1Outlined from "@mui/icons-material/PersonAddAlt1Outlined";
 import LocationOnOutlined from "@mui/icons-material/LocationOnOutlined";
@@ -30,9 +31,10 @@ import { COMMON, CUSTOMERS } from "../../constants/Content.js";
 import {
   createAddress,
   createCustomer,
+  listCustomers,
   listStateOptions,
 } from "../../services/api.js";
-import { idOf } from "../../utils/format.js";
+import { formatTextField, idOf } from "../../utils/format.js";
 
 const sentenceCase = (value = "") =>
   String(value).toLowerCase().replace(/^./, (character) => character.toUpperCase());
@@ -232,6 +234,41 @@ export const LineTextField = ({
           <Autocomplete
             {...autocompleteProps}
             freeSolo
+            forcePopupIcon
+            popupIcon={<ArrowDropDown sx={{ fontSize: 24 }} />}
+            componentsProps={{
+              paper: {
+                sx: {
+                  marginTop: "6px",
+                  
+                  border: `1px solid ${theme.palette.divider}`,
+                  boxShadow: theme.palette.shadows.raised,
+                  minWidth: 200,
+                },
+              },
+            }}
+            ListboxProps={{
+              sx: {
+                p: 0.75,
+                "& .MuiAutocomplete-option": {
+                  borderRadius: theme.shape.borderRadiusSm,
+                  fontSize: "16px",
+                  minHeight: 38,
+                  "&.Mui-focused": {
+                    backgroundColor: theme.palette.tint.primary,
+                  },
+                  "&[aria-selected='true']": {
+                    backgroundColor: theme.palette.tint.primary,
+                  },
+                  "&[aria-selected='true']:hover": {
+                    backgroundColor: theme.palette.tint.primaryStrong,
+                  },
+                  "& .MuiTypography-root": {
+                    fontSize: "16px",
+                  },
+                },
+              },
+            }}
             inputValue={value}
             onInputChange={(_event, nextValue, reason) => {
               if (reason === "input" || reason === "clear") {
@@ -240,9 +277,22 @@ export const LineTextField = ({
             }}
             onChange={(_event, option) => onOptionChange?.(option)}
             disabled={disabled}
+            sx={{
+              width: "100%",
+              "& .MuiAutocomplete-inputRoot": {
+                width: "100%",
+              },
+              "& .MuiAutocomplete-popupIndicator": {
+                width: 24,
+                height: 24,
+                p: 0,
+                mr: 0,
+              },
+            }}
             renderInput={(params) => (
               <InputBase
                 ref={params.InputProps.ref}
+                endAdornment={params.InputProps.endAdornment}
                 type={type}
                 value={params.inputProps.value}
                 onChange={params.inputProps.onChange}
@@ -262,6 +312,7 @@ export const LineTextField = ({
                 }}
                 sx={{
                   flex: 1,
+                  width: "100%",
                   fontSize: "16px",
                   fontWeight: 400,
                   color: disabled ? "text.disabled" : "text.primary",
@@ -271,6 +322,9 @@ export const LineTextField = ({
                     py: 0.25,
                     userSelect: disabled ? "none" : "text",
                     WebkitUserSelect: disabled ? "none" : "text",
+                  },
+                  "& .MuiAutocomplete-endAdornment .MuiSvgIcon-root": {
+                    color: disabled ? theme.palette.action.disabled : theme.palette.primary.main,
                   },
                 }}
               />
@@ -379,7 +433,7 @@ const updateField = (setter, errorsSetter, field, value, validate) => {
 const EMAIL_PATTERN =
   /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
 
-export const validateCustomerDetails = (customerDetails) => {
+export const validateCustomerDetails = (customerDetails, existingCustomers = []) => {
   const errors = {};
   const fullName = String(customerDetails?.fullName || "").trim();
   if (!fullName) {
@@ -390,14 +444,30 @@ export const validateCustomerDetails = (customerDetails) => {
   const mobile = String(customerDetails?.mobile || "").trim();
   if (!/^[6-9]\d{9}$/.test(mobile)) {
     errors.mobile = "Enter a valid 10-digit mobile number";
+  } else if (existingCustomers.some((customer) =>
+    [customer.mobile, customer.alternateMobile].some(
+      (value) => String(value || "").trim() === mobile,
+    )
+  )) {
+    errors.mobile = "A customer with this mobile number already exists";
   }
   const alternateMobile = String(customerDetails?.alternateMobile || "").trim();
   if (alternateMobile && !/^[6-9]\d{9}$/.test(alternateMobile)) {
     errors.alternateMobile = "Enter a valid 10-digit alternate mobile number";
+  } else if (alternateMobile && existingCustomers.some((customer) =>
+    [customer.mobile, customer.alternateMobile].some(
+      (value) => String(value || "").trim() === alternateMobile,
+    )
+  )) {
+    errors.alternateMobile = "A customer with this alternate mobile number already exists";
   }
   const email = String(customerDetails?.email || "").trim();
   if (email && (email.length > 254 || !EMAIL_PATTERN.test(email))) {
     errors.email = "Enter a valid email address";
+  } else if (email && existingCustomers.some((customer) =>
+    String(customer.email || "").trim().toLowerCase() === email.toLowerCase()
+  )) {
+    errors.email = "A customer with this email already exists";
   }
   return errors;
 };
@@ -423,6 +493,7 @@ export const validateAddressDetails = (addressDetails) => {
   const city = fieldValues.city;
   const state = fieldValues.state;
   const area = fieldValues.area;
+  const street = fieldValues.street;
   const district = fieldValues.district;
   const pincode = fieldValues.pincode;
 
@@ -438,14 +509,17 @@ export const validateAddressDetails = (addressDetails) => {
   if (area && !/^(?=.*\p{L})[\p{L}\d\s.'-]+$/u.test(area)) {
     errors.area = "Area must contain at least one letter (for example, Area 51)";
   }
+  if (street && !/^(?=.*\p{L})[\p{L}\d\s.'-]+$/u.test(street)) {
+    errors.street = "Street must contain at least one letter (for example, West Street)";
+  }
   if (pincode && !/^\d{6}$/.test(pincode)) {
     errors.pincode = "Pincode must contain exactly 6 digits";
   }
   return errors;
 };
 
-export const validateCustomerEntry = (customerDetails, addressDetails) => ({
-  ...validateCustomerDetails(customerDetails),
+export const validateCustomerEntry = (customerDetails, addressDetails, existingCustomers = []) => ({
+  ...validateCustomerDetails(customerDetails, existingCustomers),
   ...validateAddressDetails(addressDetails),
 });
 
@@ -459,6 +533,7 @@ export const CustomerEntryForm = ({
   customerSavedAddresses = [],
   matchedCustomers = [],
   customerSuggestionAnchor,
+  existingCustomers = [],
   onSelectCustomer,
   onClearCustomer,
   addressTitle = "Delivery location address",
@@ -471,23 +546,31 @@ export const CustomerEntryForm = ({
   );
 
   const setCustomerField = (field, value) =>
-    updateField(setCustomerDetails, setErrors, field, value, validateCustomerDetails);
+    updateField(
+      setCustomerDetails,
+      setErrors,
+      field,
+      formatTextField(field, value),
+      (details) => validateCustomerDetails(details, existingCustomers),
+    );
   const setAddressField = (field, value) => {
+    const formattedValue = formatTextField(field, value);
     setAddressDetails((current) => ({
       ...current,
-      [field]: value,
+      [field]: formattedValue,
       addressId: null,
     }));
-    updateFieldError(setErrors, field, value, validateAddressDetails);
+    updateFieldError(setErrors, field, formattedValue, validateAddressDetails);
   };
   const setStateField = (value) => {
+    const formattedValue = formatTextField("state", value);
     setAddressDetails((current) => ({
       ...current,
-      state: value,
+      state: formattedValue,
       district: "",
       addressId: null,
     }));
-    updateFieldError(setErrors, "state", value, validateAddressDetails);
+    updateFieldError(setErrors, "state", formattedValue, validateAddressDetails);
     setErrors((current) => {
       const next = { ...current };
       delete next.district;
@@ -911,19 +994,73 @@ export const CustomerEntryForm = ({
           <LineTextField
             label="District"
             value={addressDetails.district}
-            onChange={(event) => setAddressField("district", event.target.value)}
+            onChange={(event) => setAddressField("district", sanitizeLetters(event.target.value))}
             error={errors.district}
+            required
             disabled={Boolean(selectedSavedAddress || (addressDetails.city && addressDetails.pincode))}
             sx={{ order: 6 }}
+            autocompleteProps={{
+              options: districtOptions,
+              loading: locationCatalog.loading,
+              getOptionLabel: (option) =>
+                typeof option === "string" ? option : option.districtName || "",
+              isOptionEqualToValue: (option, value) =>
+                String(option._id || option) === String(value._id || value),
+              noOptionsText: locationCatalog.error
+                ? "Unable to load operating locations"
+                : locationCatalog.loading
+                  ? "Loading districts..."
+                  : "No matching districts",
+              renderOption: (optionProps, option) => (
+                <Box component="li" {...optionProps} key={option._id || option.districtName}>
+                  <Typography variant="body2" fontWeight={600}>
+                    {option.districtName}
+                  </Typography>
+                </Box>
+              ),
+            }}
+            onOptionChange={(selected) => {
+              if (!selected) return;
+              setAddressField(
+                "district",
+                typeof selected === "string" ? selected : selected.districtName || "",
+              );
+            }}
           />
           <LineTextField
             label="State"
             value={addressDetails.state}
-            onChange={(event) => setStateField(event.target.value)}
+            onChange={(event) => setStateField(sanitizeLetters(event.target.value))}
             error={errors.state}
             required
             disabled={Boolean(selectedSavedAddress || addressDetails.city)}
             sx={{ order: 7 }}
+            autocompleteProps={{
+              options: locationCatalog.states,
+              loading: locationCatalog.loading,
+              getOptionLabel: (option) =>
+                typeof option === "string" ? option : option.stateName || "",
+              isOptionEqualToValue: (option, value) =>
+                String(option._id || option) === String(value._id || value),
+              noOptionsText: locationCatalog.error
+                ? "Unable to load operating locations"
+                : locationCatalog.loading
+                  ? "Loading states..."
+                  : "No matching states",
+              renderOption: (optionProps, option) => (
+                <Box component="li" {...optionProps} key={option._id || option.stateName}>
+                  <Typography variant="body2" fontWeight={600}>
+                    {option.stateName}
+                  </Typography>
+                </Box>
+              ),
+            }}
+            onOptionChange={(selected) => {
+              if (!selected) return;
+              setStateField(
+                typeof selected === "string" ? selected : selected.stateName || "",
+              );
+            }}
           />
           <LineTextField
             label="Pincode"
@@ -974,6 +1111,7 @@ export const CustomerFormDialog = ({ open, onClose, onSaved, onCreateOrder }) =>
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [savedCustomer, setSavedCustomer] = useState(null);
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -982,9 +1120,24 @@ export const CustomerFormDialog = ({ open, onClose, onSaved, onCreateOrder }) =>
     setFieldErrors({});
     setFormError("");
     setSavedCustomer(null);
+    setDiscardConfirmOpen(false);
   }, [open]);
 
-  const close = () => { if (!busy) onClose(); };
+  const isDirty =
+    JSON.stringify(customerDetails) !== JSON.stringify(initialCustomer) ||
+    JSON.stringify(addressDetails) !== JSON.stringify(initialAddress);
+  const close = () => {
+    if (busy) return;
+    if (savedCustomer || !isDirty) {
+      onClose();
+      return;
+    }
+    setDiscardConfirmOpen(true);
+  };
+  const discard = () => {
+    setDiscardConfirmOpen(false);
+    onClose();
+  };
   const setEntryErrors = (nextErrors) => {
     setFieldErrors((current) =>
       typeof nextErrors === "function" ? nextErrors(current) : nextErrors,
@@ -992,15 +1145,23 @@ export const CustomerFormDialog = ({ open, onClose, onSaved, onCreateOrder }) =>
     setFormError("");
   };
   const save = async () => {
-    const nextFieldErrors = validateCustomerEntry(customerDetails, addressDetails);
     const email = customerDetails.email.trim();
-    setFieldErrors(nextFieldErrors);
     setFormError("");
-    if (Object.keys(nextFieldErrors).length) {
-      return;
-    }
     setBusy(true);
     try {
+      const existingCustomersResponse = await listCustomers({ limit: 1000 });
+      const existingCustomers = Array.isArray(existingCustomersResponse.data)
+        ? existingCustomersResponse.data
+        : existingCustomersResponse.data?.data || existingCustomersResponse.data?.items || [];
+      const nextFieldErrors = validateCustomerEntry(
+        customerDetails,
+        addressDetails,
+        existingCustomers,
+      );
+      setFieldErrors(nextFieldErrors);
+      if (Object.keys(nextFieldErrors).length) {
+        return;
+      }
       const customer = await createCustomer({
         fullName: customerDetails.fullName.trim(),
         mobile: customerDetails.mobile.trim(),
@@ -1024,6 +1185,12 @@ export const CustomerFormDialog = ({ open, onClose, onSaved, onCreateOrder }) =>
       setSavedCustomer(customer.data);
     } catch (requestError) {
       const responseData = requestError.response?.data;
+      const responseErrors = responseData?.errors || requestError.errors || [];
+      const fieldErrors = {};
+      responseErrors.forEach((item) => {
+        if (item?.field) fieldErrors[item.field] = item.message;
+      });
+      if (Object.keys(fieldErrors).length) setFieldErrors(fieldErrors);
       const details = (responseData?.errors || requestError.errors || [])
         .map((item) => item.message)
         .filter(Boolean)
@@ -1119,6 +1286,16 @@ export const CustomerFormDialog = ({ open, onClose, onSaved, onCreateOrder }) =>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={close}>Done</Button>
         {onCreateOrder ? <Button variant="contained" onClick={() => onCreateOrder(savedCustomer)}>Continue order</Button> : null}
+      </DialogActions>
+    </Dialog>
+    <Dialog open={discardConfirmOpen} onClose={() => setDiscardConfirmOpen(false)} maxWidth="xs" fullWidth>
+      <DialogTitle>Discard customer form?</DialogTitle>
+      <DialogContent>
+        <Typography color="text.secondary">Are you sure you want to discard?</Typography>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={() => setDiscardConfirmOpen(false)}>Continue editing</Button>
+        <Button color="error" variant="contained" onClick={discard}>Discard</Button>
       </DialogActions>
     </Dialog>
     </>

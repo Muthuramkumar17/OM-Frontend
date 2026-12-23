@@ -279,7 +279,7 @@ export const CUSTOMERS = {
     { name: "street", label: "Street", type: "text", required: true },
     { name: "area", label: "Area", type: "text", required: true },
     { name: "city", label: "City", type: "text", required: true },
-    { name: "district", label: "District", type: "text" },
+    { name: "district", label: "District", type: "text", required: true },
     { name: "state", label: "State", type: "text", required: true },
     { name: "pincode", label: "Pincode", type: "text", required: true },
     { name: "landmark", label: "Landmark", type: "text" },
@@ -300,7 +300,12 @@ export const TECHNICIANS = {
     { key: "isActive", label: "Active", boolean: true },
   ],
   FIELDS: [
-    { name: "name", label: "Name", type: "text", required: true },
+    {
+      name: "name",
+      label: "Name",
+      type: "text",
+      required: true,
+    },
     { name: "mobile", label: "Mobile", type: "tel", required: true, maxLength: 10, pattern: "^[0-9]{10}$", validationMessage: "Enter a valid 10-digit mobile number." },
     { name: "email", label: "Email", type: "email", required: true, helperText: "This email is used for login. A temporary password is generated for a new technician." },
     {
@@ -389,19 +394,31 @@ export const MASTER_CONFIG = {
       { key: "displayOrder", label: "Order" },
     ],
     fields: [
-      { name: "productCode", label: "Product code", type: "text" },
-      { name: "productName", label: "Product name", type: "text", required: true },
+      {
+        name: "productName",
+        label: "Product name",
+        type: "text",
+        required: true,
+        unique: true,
+        uniqueMessage: "A product with this name already exists.",
+      },
       {
         name: "hsnSac",
         label: "HSN/SAC",
         type: "text",
+        minLength: 4,
         maxLength: 8,
         pattern: "^(?:[0-9]{4}|[0-9]{6}|[0-9]{8})$",
         validationMessage: "Enter a 4-, 6-, or 8-digit numeric HSN/SAC code.",
       },
       { name: "requiresSiteVisit", label: "Requires site visit", type: "switch" },
       { name: "imageFile", label: "Product image", type: "image", previewField: "imageUrl" },
-      { name: "displayOrder", label: "Display order", type: "number" },
+      {
+        name: "displayOrder",
+        label: "Display order",
+        type: "number",
+        autoSequence: true,
+      },
       { name: "description", label: "Description", type: "text" },
     ],
   },
@@ -441,7 +458,19 @@ export const MASTER_CONFIG = {
     ],
     fields: [
       { name: "attributeId", label: "Component", type: "select", ref: "product-attributes", required: true },
-      { name: "value", label: "Value", type: "text", required: true },
+      {
+        name: "value",
+        label: "Value",
+        type: "text",
+        required: true,
+        minLength: 1,
+        maxLength: 100,
+        pattern: "^(?=.*\\p{L})[\\p{L}\\p{N}\\s.'&()/+-]+$",
+        patternFlags: "u",
+        validationMessage: "Enter a valid component value.",
+        uniqueWithin: "attributeId",
+        uniqueMessage: "This value already exists for the selected component.",
+      },
     ],
   },
   "subscription-plans": {
@@ -458,7 +487,12 @@ export const MASTER_CONFIG = {
       { name: "subscriptionName", label: "Subscription name", type: "text", required: true },
       { name: "description", label: "Description", type: "text" },
       { name: "imageUrl", label: "Image URL", type: "text" },
-      { name: "displayOrder", label: "Display order", type: "number" },
+      {
+        name: "displayOrder",
+        label: "Display order",
+        type: "number",
+        autoSequence: true,
+      },
     ],
   },
   pricing: {
@@ -516,7 +550,13 @@ export const MASTER_CONFIG = {
     ],
     fields: [
       { name: "shift", label: "Shift name", type: "text", placeholder: "Day or Night" },
-      { name: "name", label: "Name", type: "text", required: true },
+      {
+        name: "name",
+        label: "Name",
+        type: "text",
+        required: true,
+        preserveCase: true,
+      },
       { name: "startTime", label: "Start time", type: "time", required: true },
       { name: "endTime", label: "End time", type: "time", required: true },
     ],
@@ -658,7 +698,13 @@ export const MASTER_CONFIG = {
     fields: [
       { name: "skillName", label: "Name", type: "text" },
       { name: "description", label: "Description", type: "text" },
-      { name: "displayOrder", label: "Display order", type: "number", required: true },
+      {
+        name: "displayOrder",
+        label: "Display order",
+        type: "number",
+        required: true,
+        autoSequence: true,
+      },
     ],
   },
   "service-types": {

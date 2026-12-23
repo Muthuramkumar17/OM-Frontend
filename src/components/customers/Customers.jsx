@@ -3,7 +3,7 @@
  * @description Customer list page with a customer and address management drawer.
  */
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import Avatar from "@mui/material/Avatar";
 import Autocomplete from "@mui/material/Autocomplete";
@@ -28,6 +28,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 
 import EditOutlined from "@mui/icons-material/EditOutlined";
+import AddShoppingCartOutlined from "@mui/icons-material/AddShoppingCartOutlined";
 import PersonAddAlt1Outlined from "@mui/icons-material/PersonAddAlt1Outlined";
 import ReceiptLongOutlined from "@mui/icons-material/ReceiptLongOutlined";
 import SearchOutlined from "@mui/icons-material/SearchOutlined";
@@ -57,6 +58,8 @@ import { useDebounce } from "../../hooks/useDebounce.js";
 import { usePermission } from "../../hooks/usePermission.js";
 import { PERMISSION_MODULE } from "../../constants/permissions.js";
 import { useNotifier } from "../../context/NotifierContext.jsx";
+import { ROUTES } from "../../constants/routes.js";
+import { formatTextField } from "../../utils/format.js";
 
 import PageHeader from "../common/PageHeader.jsx";
 import CustomerFormDialog, {
@@ -134,6 +137,7 @@ const ErrorPanel = ({ error, onRetry }) => (
 
 export const Customers = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     canWrite: canWritePermission,
     canDelete: canDeletePermission,
@@ -143,6 +147,19 @@ export const Customers = () => {
   const canWrite = canWritePermission(PERMISSION_MODULE.CUSTOMERS);
   const canViewOrders = canRead(PERMISSION_MODULE.ORDERS);
   const canCreateOrder = canCreate(PERMISSION_MODULE.ORDERS);
+  const orderNewRoute = location.pathname.startsWith("/admin/")
+    ? ROUTES.ADMIN_ORDER_NEW
+    : location.pathname.startsWith("/staff/")
+      ? ROUTES.STAFF_ORDER_NEW
+      : ROUTES.ORDER_NEW;
+  const openNewOrder = (customer) =>
+    navigate(orderNewRoute, {
+      state: {
+        customerId: customer._id,
+        startStep: 1,
+        returnTo: location.pathname,
+      },
+    });
   const canDelete = canDeletePermission(PERMISSION_MODULE.CUSTOMERS);
   const { notify } = useNotifier();
   const locationCatalog = useLocationCatalog();
@@ -217,12 +234,16 @@ export const Customers = () => {
 
   const handleCustomerSave = async () => {
     if (!selected || isSavingCustomer) return;
-    const errors = validateCustomerDetails(customerForm);
-    setCustomerFormErrors(errors);
-    if (Object.keys(errors).length) return;
-
     setIsSavingCustomer(true);
     try {
+      const existingCustomersResponse = await listCustomers({ limit: 1000 });
+      const existingCustomers = (existingCustomersResponse.data || []).filter(
+        (customer) => customer._id !== selected._id,
+      );
+      const errors = validateCustomerDetails(customerForm, existingCustomers);
+      setCustomerFormErrors(errors);
+      if (Object.keys(errors).length) return;
+
       const result = await updateCustomer(selected._id, customerForm);
       const updatedCustomer = { ...selected, ...(result.data || customerForm) };
       setSelected(updatedCustomer);
@@ -238,12 +259,20 @@ export const Customers = () => {
       setIsEditingCustomer(false);
       notify({ severity: "success", message: COMMON.SUCCESS });
     } catch (requestError) {
-      if (!requestError.response || requestError.response.status < 400) {
-        notify({
-          severity: "error",
-          message: requestError.message || "Unable to update customer.",
-        });
-      }
+      const responseData = requestError.response?.data;
+      const responseErrors = responseData?.errors || requestError.errors || [];
+      const fieldErrors = {};
+      responseErrors.forEach((item) => {
+        if (item?.field) fieldErrors[item.field] = item.message;
+      });
+      if (Object.keys(fieldErrors).length) setCustomerFormErrors(fieldErrors);
+      notify({
+        severity: "error",
+        message:
+          responseData?.message ||
+          requestError.message ||
+          "Unable to update customer.",
+      });
     } finally {
       setIsSavingCustomer(false);
     }
@@ -398,19 +427,23 @@ export const Customers = () => {
               inputValue={addressEditor.city || ""}
               onInputChange={(_event, value, reason) => {
                 if (reason !== "input" && reason !== "clear") return;
+                const formattedValue = sanitizeLetters(value);
                 setAddressEditor((current) => ({
                   ...current,
-                  city: value,
+                  city: formattedValue,
                 }));
                 clearFieldError(
                   setAddressFormErrors,
                   "city",
-                  value,
+                  formattedValue,
                   validateAddressDetails,
                 );
               }}
               onChange={(_event, selected) => {
-                if (!selected) return;
+                if (!selected) {
+                  setAddressEditor((current) => ({ ...current, city: "" }));
+                  return;
+                }
                 const location = locationSelectionFromOption(selected);
                 setAddressEditor((current) => ({
                   ...current,
@@ -484,15 +517,16 @@ export const Customers = () => {
                 field.name === "pincode"
                   ? sanitizeDigits(event.target.value, 6)
                   : event.target.value;
+              const formattedValue = formatTextField(field.name, value);
               setAddressEditor((current) => ({
                 ...current,
-                [field.name]: value,
+                [field.name]: formattedValue,
                 ...(field.name === "state" ? { district: "" } : {}),
               }));
               clearFieldError(
                 setAddressFormErrors,
                 field.name,
-                value,
+                formattedValue,
                 validateAddressDetails,
               );
               if (field.name === "state") {
@@ -580,18 +614,15 @@ export const Customers = () => {
       {/* ── Page header ── */}
       <PageHeader
         title={CUSTOMERS.TITLE}
-        actions={null}
-        /* Existing New Customer action intentionally hidden:
-          canWrite ? (
+        actions={canWrite ? (
             <Button
               variant="contained"
               startIcon={<PersonAddAlt1Outlined />}
               onClick={() => setIsNewCustomerOpen(true)}
             >
-              {CUSTOMERS.NEW}
+              + New Customer
             </Button>
-          ) : null
-        */
+          ) : null}
       />
 
       {/* ── Phone-first search and customer status filter ── */}
@@ -781,8 +812,9 @@ export const Customers = () => {
                       >
                         <Stack
                           direction="row"
-                          spacing={0.5}
+                          spacing={0.75}
                           justifyContent="flex-end"
+                          alignItems="center"
                         >
                           {canWrite ? (
                             <Tooltip title={COMMON.EDIT}>
@@ -794,18 +826,14 @@ export const Customers = () => {
                               </IconButton>
                             </Tooltip>
                           ) : null}
-                          {canViewOrders ? (
-                            <Tooltip title="View orders">
+                          {canCreateOrder ? (
+                            <Tooltip title="Create order">
                               <IconButton
                                 size="small"
                                 color="primary"
-                                onClick={() =>
-                                  navigate(
-                                    `/orders?customerId=${encodeURIComponent(row._id)}`,
-                                  )
-                                }
+                                onClick={() => openNewOrder(row)}
                               >
-                                <ReceiptLongOutlined fontSize="small" />
+                                <AddShoppingCartOutlined fontSize="small" />
                               </IconButton>
                             </Tooltip>
                           ) : null}
@@ -946,6 +974,16 @@ export const Customers = () => {
                       Orders
                     </Button>
                   ) : null}
+                  {canCreateOrder ? (
+                    <Button
+                      size="small"
+                      color="primary"
+                      startIcon={<AddShoppingCartOutlined />}
+                      onClick={() => openNewOrder(row)}
+                    >
+                      Create order
+                    </Button>
+                  ) : null}
                   {row.isActive === false && canWrite ? (
                     <Button
                       size="small"
@@ -996,9 +1034,7 @@ export const Customers = () => {
           canCreateOrder
             ? (customer) => {
                 setIsNewCustomerOpen(false);
-                navigate("/orders/new", {
-                  state: { customerId: customer._id },
-                });
+                openNewOrder(customer);
               }
             : null
         }
@@ -1125,14 +1161,15 @@ export const Customers = () => {
                             : field.name === "fullName"
                               ? sanitizeLetters(event.target.value)
                               : event.target.value;
+                        const formattedValue = formatTextField(field.name, value);
                         setCustomerForm((current) => ({
                           ...current,
-                          [field.name]: value,
+                          [field.name]: formattedValue,
                         }));
                         clearFieldError(
                           setCustomerFormErrors,
                           field.name,
-                          value,
+                          formattedValue,
                           validateCustomerDetails,
                         );
                       }}

@@ -1051,7 +1051,9 @@ export const OrderCalendar = () => {
                 gridTemplateColumns: calendarView === "WEEK" ? "70px repeat(7, 1fr)" : "70px 1fr",
                 position: "sticky",
                 top: 0,
-                zIndex: 1,
+                // Keep the sticky day header above appointment cards while the
+                // time grid scrolls underneath it.
+                zIndex: 4,
                 borderBottom: 1,
                 borderColor: "divider",
                 bgcolor: "background.default",
@@ -1152,7 +1154,7 @@ export const OrderCalendar = () => {
                           },
                         }}
                       >
-                        {hourVisits.map((visit) => {
+                        {hourVisits.map((visit, visitIndex) => {
                           const statusCfg = getStatusConfig(theme, visit.workflow);
                           const parsedDurationMinutes = visit.scheduledStart && visit.scheduledEnd
                             ? (Date.parse(visit.scheduledEnd) - Date.parse(visit.scheduledStart)) / 60000
@@ -1177,8 +1179,9 @@ export const OrderCalendar = () => {
                                 margin: 0,
                                 position: "absolute",
                                 top: 6,
-                                left: 6,
-                                right: 6,
+                                left: `calc(${(visitIndex * 100) / hourVisits.length}% + 6px)`,
+                                width: `calc(${100 / hourVisits.length}% - 12px)`,
+                                right: "auto",
                                 borderRadius: "8px",
                                 bgcolor: statusCfg.bg,
                                 border: 1,
